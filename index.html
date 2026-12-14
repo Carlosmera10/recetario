@@ -403,6 +403,9 @@ html.sync-error .sb-item[data-view=settings]::after{right:12px;top:50%;margin-to
 .sc-tag{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font-size:12px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;vertical-align:1px}
 .sc-tag .ic{width:15px;height:15px}
 .school .ps-s{margin-top:5px}
+.sc-tag.who{margin:2px 0 -2px}
+.pslot.same small{display:inline-flex;align-items:center;gap:3px}
+.pslot.same small .ic{width:13px;height:13px}
 .pslot,.pick-item{display:flex;align-items:center;gap:10px;width:100%;padding:5px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}
 .pslot:hover,.pick-item:hover{background:var(--surface-2)}
 .pslot.left{border-style:dashed}
@@ -620,7 +623,7 @@ html.cooking #timers{bottom:calc(94px + env(safe-area-inset-bottom))}
 /* =========================================================
    Constantes
    ========================================================= */
-const APP_VERSION='1.8.0';
+const APP_VERSION='1.9.0';
 const DB_NAME='recetario_v1', UI_KEY='recetario_v1_ui', CHANNEL_NAME='recetario';
 const UNITS=['g','kg','ml','l','cda','cdta','ud'];
 const UNIT_INFO={g:{fam:'peso',f:1},kg:{fam:'peso',f:1000},ml:{fam:'volumen',f:1},l:{fam:'volumen',f:1000},cda:{fam:'volumen',f:15},cdta:{fam:'volumen',f:5},ud:{fam:'unidades',f:1}};
@@ -901,9 +904,11 @@ function normalizeState(raw){
   out.plan=uniqById(arr(s.plan).map(p=>{
     if(!p||typeof p!=='object')return null;
     const date=ymdOr(p.date),meal=p.meal==='comida'||p.meal==='cena'?p.meal:null;if(!date||!meal)return null;
-    const recipeId=recIds.has(p.recipeId)?p.recipeId:null,text=str(p.text,80).trim();
+    // same: la comida de los adultos es lo mismo que la cena de ese día (el texto sirve a versiones anteriores de la app)
+    const same=meal==='comida'&&p.same===true;
+    const recipeId=!same&&recIds.has(p.recipeId)?p.recipeId:null,text=same?'Igual que la cena':str(p.text,80).trim();
     if(!recipeId&&!text)return null;
-    return {id:date+'|'+meal,date,meal,recipeId,text:recipeId?'':text,servings:posOrNull(p.servings),leftover:!!(p.leftover&&recipeId),updatedAt:isoOr(p.updatedAt,now)};
+    return {id:date+'|'+meal,date,meal,recipeId,text:recipeId?'':text,servings:same?null:posOrNull(p.servings),leftover:!!(p.leftover&&recipeId),same,updatedAt:isoOr(p.updatedAt,now)};
   }));
   out.school=uniqById(arr(s.school).map(d=>{
     if(!d||typeof d!=='object')return null;
@@ -1819,8 +1824,10 @@ function vHelp(){
   <li><b>Duplicar</b> (botón de las dos hojas) crea una copia para adaptarla, por ejemplo para pasar una receta tradicional a Thermomix o al revés.</li></ul>
   <h2>Plan semanal</h2>
   <ul><li>En <b>Plan</b> ves la semana de lunes a domingo, con <b>comida</b> y <b>cena</b> de cada día. Cambia de semana con las flechas; <b>Hoy</b> vuelve a la actual.</li>
-  <li>Entre semana, en la comida aparece lo que comen en el <b>cole</b>. Debajo de cada cena sale qué conviene cenar según la tabla del cole «Si hemos comido… podemos cenar»: si comieron carne, pescado o huevo; siempre con verdura; y el postre, lácteo o fruta.</li>
-  <li><b>Proponer</b> rellena los huecos libres desde hoy: todas las cenas y las comidas del fin de semana y de los festivos. Elige recetas que complementan lo que se ha comido, con verdura, que equilibran la semana (los números de arriba cuentan carne, pescado, huevo y legumbre) y que no se repiten ni has hecho hace poco. Las favoritas tienen preferencia.</li>
+  <li>Entre semana, en la comida aparece lo que comen los niños en el <b>cole</b> y, debajo, la comida de los <b>adultos</b>; la cena es la de los niños.</li>
+  <li>Si a mediodía coméis lo mismo que cenarán los niños, pulsa <b>Igual que la cena</b> en la comida: muestra la receta de la cena y cambia sola si cambias la cena. No suma nada a la compra; si hace falta, sube las raciones de la cena.</li>
+  <li>Debajo de cada cena sale qué conviene cenar según la tabla del cole «Si hemos comido… podemos cenar»: si comieron carne, pescado o huevo; siempre con verdura; y el postre, lácteo o fruta.</li>
+  <li><b>Proponer</b> rellena los huecos libres desde hoy: todas las cenas y todas las comidas. Los días de cole, la comida de los adultos queda <b>igual que la cena</b>; puedes cambiarla por otra propuesta o elegir otra cosa. Elige recetas que complementan lo que se ha comido, con verdura, que equilibran la semana de los niños (los números de arriba cuentan carne, pescado, huevo y legumbre) y que no se repiten ni has hecho hace poco. Las <b>favoritas</b> tienen bastante preferencia y lo pone en la lista de <b>Elegir</b>.</li>
   <li>No propone recetas de las categorías de postres, salsas y bases, desayunos o meriendas. Las que están en la categoría «Cenas» tienen preferencia para la cena, y las de «Comidas», para la comida.</li>
   <li>En un hueco vacío, <b>Proponer</b> elige una y <b>Elegir</b> abre la lista ordenada de mejor a peor, con buscador. Abajo puedes escribir otra cosa, como «Cena fuera».</li>
   <li>Toca una receta del plan para verla, abrir el modo cocina, <b>cambiarla por otra propuesta</b> (cada vez sale una distinta), elegir otra, cambiar las raciones, poner <b>sobras</b> en otro hueco o quitarla.</li>
@@ -2848,25 +2855,35 @@ const hasSchool=sd=>!!(sd&&!sd.holiday&&sd.dishes.length);
 const dayName=ds=>{const d=parseYMD(ds);return cap(DTF_WD.format(d))+' '+d.getDate()};
 const planWeekStart=()=>parseYMD(ui.planWeek)||mondayOf(new Date());
 const hashStr=s=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+// La comida «igual que la cena» toma la receta de la cena de ese día
+const sameTarget=e=>e&&e.same?planEntry(planKey(e.date,'cena')):null;
 function entryGroups(e){
   if(!e)return new Set();
+  if(e.same){const t=sameTarget(e);return t?entryGroups(t):new Set()}
   if(e.recipeId){const r=recipeById(e.recipeId);return r?recipeGroups(r):new Set()}
   return foodGroups(e.text);
 }
-const entryTitle=e=>{const r=e.recipeId&&recipeById(e.recipeId);return r?r.title:e.text};
-// Lo que se come en esa comida: menú del cole (entre semana) y lo planificado
-function mealGroups(date,meal,exceptKey){
-  const out=new Set();
-  if(meal==='comida'&&!isWeekend(parseYMD(date))){const sd=schoolDay(date);if(hasSchool(sd))schoolGroups(sd).forEach(g=>out.add(g))}
+const entryTitle=e=>{if(e.same){const t=sameTarget(e);return t?entryTitle(t):'Igual que la cena'}const r=e.recipeId&&recipeById(e.recipeId);return r?r.title:e.text};
+const entryRecipe=e=>{const t=e.same?sameTarget(e):e;return t&&t.recipeId?recipeById(t.recipeId):null};
+// Entre semana con cole, los niños comen en el comedor y la comida del plan es la de los adultos
+const schoolLunch=ds=>!isWeekend(parseYMD(ds))&&hasSchool(schoolDay(ds));
+const mealLabel=(ds,m)=>m==='comida'&&schoolLunch(ds)?'Comida de los adultos':m==='cena'&&schoolLunch(ds)?'Cena de los niños':MEAL_LABEL[m];
+// Lo que comen los niños en esa comida: el menú del cole los días de cole y, si no, lo planificado
+function kidsGroups(date,meal,exceptKey){
+  if(meal==='comida'&&schoolLunch(date))return new Set(schoolGroups(schoolDay(date)));
   const e=planEntry(planKey(date,meal));
-  if(e&&e.id!==exceptKey)entryGroups(e).forEach(g=>out.add(g));
-  return out;
+  return e&&e.id!==exceptKey&&!e.same?entryGroups(e):new Set();
 }
-// Con qué se complementa un hueco: la cena, con la comida del día; la comida, con la cena (o la del día anterior)
+// Lo planificado en un hueco (para la comida, la de los adultos)
+function planGroups(date,meal,exceptKey){
+  const e=planEntry(planKey(date,meal));
+  return e&&e.id!==exceptKey?entryGroups(e):new Set();
+}
+// Con qué se complementa un hueco: la cena, con lo que comieron los niños; la comida, con la cena (o la del día anterior)
 function slotContext(date,meal){
-  if(meal==='cena')return mealGroups(date,'comida');
-  const same=mealGroups(date,'cena');
-  return same.size?same:mealGroups(ymd(addDays(parseYMD(date),-1)),'cena');
+  if(meal==='cena')return kidsGroups(date,'comida');
+  const same=planGroups(date,'cena');
+  return same.size?same:planGroups(ymd(addDays(parseYMD(date),-1)),'cena');
 }
 function adviceFor(ctx){
   const parts=[],want=PROTEINS.filter(p=>!ctx.has(p));
@@ -2886,7 +2903,7 @@ function conflicts(gs,ctx){
 }
 function weekCounts(mon,exceptKey){
   const c={pescado:0,carne:0,huevo:0,legumbre:0};
-  for(let i=0;i<7;i++){const ds=ymd(addDays(mon,i));for(const m of ['comida','cena']){const gs=mealGroups(ds,m,exceptKey);for(const k in c)if(gs.has(k))c[k]++}}
+  for(let i=0;i<7;i++){const ds=ymd(addDays(mon,i));for(const m of ['comida','cena']){const gs=kidsGroups(ds,m,exceptKey);for(const k in c)if(gs.has(k))c[k]++}}
   return c;
 }
 // Raciones de la semana recomendadas a la vez para niños (orientativo): sirven para equilibrar
@@ -2926,7 +2943,7 @@ function rankFor(date,meal,all){
     const ago=lastAgo(r);
     if(ago!=null&&ago>=0&&ago<=6){s-=25;why.push({bad:true,t:agoText(ago).replace(/^Hace/,'Hecha hace').replace(/^Hoy$/,'Hecha hoy').replace(/^Ayer$/,'Hecha ayer')})}
     else if(ago!=null&&ago>=0&&ago<=13)s-=10;
-    if(r.fav)s+=8;
+    if(r.fav){s+=20;why.push({t:'Favorita'})}
     s+=hashStr(r.id+key)%7;
     out.push({r,s,g,why,ok});
   }
@@ -2936,17 +2953,17 @@ function rankFor(date,meal,all){
 function setEntry(s,key,fields){
   const [date,meal]=key.split('|');
   let e=s.plan.find(p=>p.id===key);
-  if(!e){e={id:key,date,meal,recipeId:null,text:'',servings:null,leftover:false};s.plan.push(e)}
+  if(!e){e={id:key,date,meal,recipeId:null,text:'',servings:null,leftover:false,same:false};s.plan.push(e)}
+  if('recipeId' in fields&&!fields.same)e.same=false;
+  if(fields.same)Object.assign(e,{recipeId:null,text:'Igual que la cena',servings:null,leftover:false});
   Object.assign(e,fields,{updatedAt:nowISO()});
 }
-// Huecos que rellena «Proponer»: cenas, y comidas del fin de semana o de festivos del cole; desde hoy
+// Huecos que rellena «Proponer», desde hoy: cada cena y cada comida (la cena antes, porque la comida de los adultos la mira)
 function autoSlots(mon){
   const today=ymd(),out=[];
   for(let i=0;i<7;i++){
-    const d=addDays(mon,i),ds=ymd(d);if(ds<today)continue;
-    const sd=schoolDay(ds);
-    if(isWeekend(d)||(sd&&sd.holiday))out.push(planKey(ds,'comida'));
-    out.push(planKey(ds,'cena'));
+    const ds=ymd(addDays(mon,i));if(ds<today)continue;
+    out.push(planKey(ds,'cena'),planKey(ds,'comida'));
   }
   return out;
 }
@@ -2963,23 +2980,23 @@ function proposeSlot(key){
   commit('',s=>setEntry(s,key,{recipeId:best.r.id,text:'',servings:null,leftover:false}));
 }
 function slotHTML(e){
-  const r=e.recipeId&&recipeById(e.recipeId),c=r&&catById(r.categoryId);
-  const media=r?`<span class="ps-m" style="--cat:${catColor(c)}">${artHTML(c)}${r.photo?photoImg(r.photo):''}</span>`:`<span class="ps-m txt">${ic('edit')}</span>`;
-  const meta=[e.leftover?'Sobras':'',r&&!e.leftover?`${fmtNum(e.servings||r.servings)} rac.`:''].filter(Boolean).join(' · ');
-  return `<button class="pslot ${e.leftover?'left':''}" data-act="plan-slot" data-key="${esc(e.id)}">${media}<span class="ps-t"><b>${esc(entryTitle(e))}</b><span class="ps-s">${meta?`<small>${meta}</small>`:''}${groupPills(entryGroups(e))}</span></span></button>`;
+  const r=entryRecipe(e),c=r&&catById(r.categoryId),t=e.same&&sameTarget(e);
+  const media=r?`<span class="ps-m" style="--cat:${catColor(c)}">${artHTML(c)}${r.photo?photoImg(r.photo):''}</span>`:`<span class="ps-m txt">${ic(e.same?'link':'edit')}</span>`;
+  const meta=e.same?(t?'Igual que la cena':'Falta elegir la cena'):[e.leftover?'Sobras':'',r&&!e.leftover?`${fmtNum(e.servings||r.servings)} rac.`:''].filter(Boolean).join(' · ');
+  return `<button class="pslot ${e.leftover?'left':''} ${e.same?'same':''}" data-act="plan-slot" data-key="${esc(e.id)}">${media}<span class="ps-t"><b>${esc(entryTitle(e))}</b><span class="ps-s">${meta?`<small>${e.same?ic('link'):''}${meta}</small>`:''}${groupPills(entryGroups(e))}</span></span></button>`;
 }
 function dayCard(d,today){
-  const ds=ymd(d),sd=schoolDay(ds),we=isWeekend(d),holiday=!we&&sd&&sd.holiday;
+  const ds=ymd(d),sd=schoolDay(ds),we=isWeekend(d),cole=schoolLunch(ds);
   const meal=m=>{
     const key=planKey(ds,m),e=planEntry(key);let inner='';
-    if(m==='comida'&&!we&&sd)inner+=hasSchool(sd)
+    if(m==='comida'&&!we&&sd)inner+=cole
       ?`<button class="school" data-act="school-day" data-date="${ds}"><span class="sc-tag">${ic('school')}Cole</span><span class="sc-d">${sd.dishes.map(esc).join(' · ')}</span><span class="ps-s">${groupPills(schoolGroups(sd))}</span></button>`
       :`<button class="school hol" data-act="school-day" data-date="${ds}"><span class="sc-tag">${ic('school')}Festivo</span></button>`;
-    const proposable=m==='cena'||we||holiday;
+    // Los días de cole, la comida del plan es la de los adultos y la cena, la de los niños
+    if(cole)inner+=`<span class="sc-tag who">${ic('users')}${m==='comida'?'Adultos':'Niños'}</span>`;
     if(e)inner+=slotHTML(e);
-    else if(!proposable)inner+=`<button class="linkbtn padd" data-act="plan-pick" data-key="${key}">${ic('plus')}Añadir comida</button>`;
-    else inner+=`<div class="pempty"><button class="btn sm" data-act="plan-propose" data-key="${key}">${ic('sparkle')}Proponer</button><button class="btn sm ghost" data-act="plan-pick" data-key="${key}">${ic('plus')}Elegir</button></div>`;
-    if(proposable){
+    else inner+=`<div class="pempty">${m==='comida'?`<button class="btn sm" data-act="plan-same" data-key="${key}">${ic('link')}Igual que la cena</button>`:''}<button class="btn sm" data-act="plan-propose" data-key="${key}">${ic('sparkle')}Proponer</button><button class="btn sm ghost" data-act="plan-pick" data-key="${key}">${ic('plus')}Elegir</button></div>`;
+    if(!(e&&e.same)){
       const ctx=slotContext(ds,m);
       if(e){const bad=conflicts(entryGroups(e),ctx);if(bad.length)inner+=`<p class="phint bad">${ic('alert')}Repite ${esc(bad.join(' y '))}</p>`}
       else if(ctx.size)inner+=`<p class="phint">Mejor: ${esc(adviceFor(ctx))}</p>`;
@@ -3016,18 +3033,20 @@ function sheet({title,sub='',items}){
 }
 async function slotMenu(key){
   const e=planEntry(key);if(!e)return pickSlot(key);
-  const r=e.recipeId&&recipeById(e.recipeId),[ds,m]=key.split('|');
-  const v=await sheet({title:entryTitle(e),sub:`${MEAL_LABEL[m]} · ${dayName(ds)}${e.leftover?' · Sobras':''}`,items:[
+  const r=entryRecipe(e),[ds,m]=key.split('|'),own=r&&!e.same&&!e.leftover;
+  const v=await sheet({title:entryTitle(e),sub:`${mealLabel(ds,m)} · ${dayName(ds)}${e.leftover?' · Sobras':''}${e.same?' · Igual que la cena':''}`,items:[
     r&&{v:'open',l:'Ver receta',i:'book'},
     r&&r.steps.length&&{v:'cook',l:'Modo cocina',i:'play'},
-    {v:'swap',l:'Cambiar por otra propuesta',i:'sparkle'},
-    {v:'pick',l:'Elegir otra',i:'search'},
-    r&&!e.leftover&&{v:'serv',l:`Raciones: ${fmtNum(e.servings||r.servings)}`,i:'users'},
-    r&&!e.leftover&&{v:'left',l:'Sobras para otro día',i:'copy'},
+    m==='comida'&&!e.same&&{v:'same',l:'Igual que la cena',i:'link'},
+    {v:'swap',l:e.same?'Proponer otra cosa':'Cambiar por otra propuesta',i:'sparkle'},
+    {v:'pick',l:e.same?'Elegir otra cosa':'Elegir otra',i:'search'},
+    own&&{v:'serv',l:`Raciones: ${fmtNum(e.servings||r.servings)}`,i:'users'},
+    own&&{v:'left',l:'Sobras para otro día',i:'copy'},
     {v:'del',l:'Quitar del plan',i:'trash',cls:'danger'}].filter(Boolean)});
   if(!v)return;
+  if(v==='same'){sameAsDinner(key);return}
   if(v==='open')go('recipe',{recipeId:r.id});
-  else if(v==='cook'){ui.cookStep=0;ui.cookServ=e.servings||r.servings;cook.rid=null;go('cook',{recipeId:r.id})}
+  else if(v==='cook'){const t=e.same?sameTarget(e):e;ui.cookStep=0;ui.cookServ=t.servings||r.servings;cook.rid=null;go('cook',{recipeId:r.id})}
   else if(v==='swap')proposeSlot(key);
   else if(v==='pick')pickSlot(key);
   else if(v==='del')commit('Quitada del plan',s=>{s.plan=s.plan.filter(p=>p.id!==key)});
@@ -3048,6 +3067,11 @@ async function slotMenu(key){
     commit('Sobras añadidas al plan',s=>setEntry(s,to,{recipeId:r.id,text:'',servings:e.servings,leftover:true}));
   }
 }
+// La comida de los adultos pasa a ser lo mismo que la cena de ese día (y la sigue si la cena cambia)
+function sameAsDinner(key){
+  const [ds]=key.split('|'),din=planEntry(planKey(ds,'cena'));
+  commit(din?`Comida igual que la cena: ${entryTitle(din)}`:'Comida igual que la cena',s=>setEntry(s,key,{same:true}));
+}
 // Elegir receta para un hueco: arriba las mejores para ese día; el buscador mira todas
 function pickSlot(key){
   const [ds,m]=key.split('|'),ranked=rankFor(ds,m,true),ctx=slotContext(ds,m);
@@ -3059,7 +3083,7 @@ function pickSlot(key){
   };
   return new Promise(res=>{
     const ov=document.createElement('div');ov.className='overlay';
-    ov.innerHTML=`<div class="modal pick" role="dialog" aria-modal="true" aria-label="Elegir"><h2>${MEAL_LABEL[m]} · ${esc(dayName(ds))}</h2>${ctx.size?`<p class="phint">Mejor: ${esc(adviceFor(ctx))}</p>`:''}
+    ov.innerHTML=`<div class="modal pick" role="dialog" aria-modal="true" aria-label="Elegir"><h2>${esc(mealLabel(ds,m))} · ${esc(dayName(ds))}</h2>${ctx.size?`<p class="phint">Mejor: ${esc(adviceFor(ctx))}</p>`:''}
       <label class="search">${ic('search')}<input id="pick-q" type="search" placeholder="Buscar receta" autocomplete="off" aria-label="Buscar receta"></label>
       <div class="pick-list">${listHTML('')}</div>
       <form class="addrow pick-text"><input name="t" placeholder="Otra cosa: cena fuera, pizza…" maxlength="80" autocomplete="off" aria-label="Otra cosa"><button class="btn">${ic('plus')}Añadir</button></form>
@@ -3145,7 +3169,10 @@ function planAuto(){
   if(!state.recipes.some(mealOk)){toast('Primero añade recetas de comidas o cenas',{icon:'alert'});return}
   commit('',s=>{
     let n=0;
-    for(const k of slots){const [d,m]=k.split('|'),best=rankFor(d,m)[0];if(!best||best.s<-60)continue;setEntry(s,k,{recipeId:best.r.id,text:'',servings:null,leftover:false});n++}
+    for(const k of slots){
+      const [d,m]=k.split('|');
+      if(m==='comida'&&schoolLunch(d)){setEntry(s,k,{same:true});n++;continue}
+      const best=rankFor(d,m)[0];if(!best||best.s<-60)continue;setEntry(s,k,{recipeId:best.r.id,text:'',servings:null,leftover:false});n++}
     return n?`${n} ${n===1?'propuesta':'propuestas'} en el plan`:false;
   });
 }
@@ -3247,6 +3274,7 @@ const ACTIONS={
   'plan-shop':()=>planToShopping(),
   'plan-propose':el=>proposeSlot(el.dataset.key),
   'plan-pick':el=>pickSlot(el.dataset.key),
+  'plan-same':el=>sameAsDinner(el.dataset.key),
   'plan-slot':el=>slotMenu(el.dataset.key),
   'plan-school':()=>schoolMenu(),
   'school-day':el=>editSchoolDay(el.dataset.date),
