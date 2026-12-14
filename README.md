@@ -25,7 +25,7 @@ Aplicación web personal (PWA) para guardar recetas, instalable en el ordenador 
 - **Sincronización** entre dispositivos con Gists secretos de GitHub, cifrados con AES-GCM y una contraseña propia. Se activa en **Ajustes y avisos → Sincronización**, donde están los pasos para crear el token.
 - Tema automático, claro u oscuro.
 
-- **Plan semanal**: comida y cena de lunes a domingo, con el **menú del cole** (se importa un JSON preparado a partir del PDF del colegio). Propone cenas que complementan lo que comieron según la tabla «Si hemos comido… podemos cenar», equilibra la semana (carne, pescado, huevo, legumbre), evita repetir, admite **sobras** y texto libre, y pasa la semana a la lista de la compra.
+- **Plan semanal**: comida y cena de lunes a domingo, con el **menú del cole** (se importa un JSON preparado a partir del PDF del colegio). Entre semana, la comida es la de los adultos (los niños comen en el cole) y la cena, la de los niños; la comida puede quedar **igual que la cena**. Propone cenas que complementan lo que comieron según la tabla «Si hemos comido… podemos cenar», da preferencia a las **favoritas**, equilibra la semana (carne, pescado, huevo, legumbre), evita repetir, admite **sobras** y texto libre, y pasa la semana a la lista de la compra.
 - **Grupos de alimento** por receta, automáticos (título e ingredientes, con mínimo por ración) o elegidos a mano.
 - **«La hice hoy»**: historial de cuándo se cocinó cada receta (se apunta solo al terminar el modo cocina) y orden «Hace más que no la hago».
 - **Básicos de casa**: ingredientes que nunca salen en la lista de la compra.
