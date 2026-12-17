@@ -58,10 +58,21 @@ No abras `index.html` desde el disco (`file://`): no se instala ni funciona el s
 - El repositorio solo contiene código, nunca datos.
 - El origen `carlosmera10.github.io` se comparte con otras apps: **no uses «borrar datos del sitio»**. Para vaciar el recetario usa **Ajustes y avisos → Vaciar**.
 - Para pasar recetas entre el móvil y el ordenador: activa la sincronización o exporta en uno e importa con «Fusionar» en el otro.
-- Con la sincronización activa, el token y la contraseña se guardan solo en el dispositivo (`recetario_v1_sync`). En GitHub todo va cifrado: el estado en un Gist con `recetario-sync.json` y las fotos en Gists con `recetario-fotos.txt`, un archivo por foto.
+- Con la sincronización activa, el token y la contraseña se guardan solo en el dispositivo, **cifrados en IndexedDB** (`recetario_v1_secretos`, con una clave AES no exportable) y no en `localStorage`, que comparten todas las apps del dominio. En `recetario_v1_sync` solo quedan el id del Gist y fechas. Las versiones anteriores a la 1.9.1 los tenían en `localStorage`: al abrir la nueva se trasladan solos. En GitHub todo va cifrado: el estado en un Gist con `recetario-sync.json` y las fotos en Gists con `recetario-fotos.txt`, un archivo por foto.
 
 ## Notas técnicas
 
 - HTML, CSS y JS vanilla en un único `index.html`, sin librerías ni compilación.
 - Service worker «primero la red» (`cache: 'no-store'`), registrado con `updateViaCache: 'none'`. **Subir el número de `CACHE` en `sw.js` cada vez que se cambie ese archivo.**
-- Ganchos de prueba en `window.__recetario` (`state`, `normalizeState`, `convertUnit`, `toGrams`, `parseQty`, `fmtQty`, `mergeStates`, `undo`, `parseRecipeText`, `extractPrograms`, `parseIngLine`, `fmtProgram`, `stepWarnings`, `stepIngredients`, `ingCandidates`, `fold`, `buildShoppingList`, `shoppingText`, `computeMacros`, `parseOff`, `foodGroups`, `recipeGroups`, `autoGroups`, `rankFor`, `adviceFor`, `slotContext`, `weekCounts`, `parseMenu`, `importMenu`, `stepTimes`, `timers`, `tickTimers`, `syncMerge`, `canon`, `encryptState`, `decryptEnv`, `syncNow`, `storePhoto`, `gcPhotos`, `usedPhotos`, `cookTiles`, `idbKeys`, `syncCfg`, `setSyncCfg`, `syncRt`, `setState(json)`).
+- Ganchos de prueba en `window.__recetario` (`state`, `normalizeState`, `convertUnit`, `toGrams`, `parseQty`, `fmtQty`, `mergeStates`, `undo`, `parseRecipeText`, `extractPrograms`, `parseIngLine`, `fmtProgram`, `stepWarnings`, `stepIngredients`, `ingCandidates`, `fold`, `buildShoppingList`, `shoppingText`, `computeMacros`, `parseOff`, `foodGroups`, `recipeGroups`, `autoGroups`, `rankFor`, `adviceFor`, `slotContext`, `weekCounts`, `parseMenu`, `importMenu`, `stepTimes`, `timers`, `tickTimers`, `syncMerge`, `canon`, `encryptState`, `decryptEnv`, `syncNow`, `storePhoto`, `gcPhotos`, `usedPhotos`, `cookTiles`, `idbKeys`, `syncCfg` (sin token ni contraseña), `initSyncCfg`, `setSyncCfg`, `syncRt`, `setState(json)`).
+
+## Seguridad
+
+Todas las apps de `carlosmera10.github.io` comparten origen (y `localStorage`), así que un fallo en una afecta a las demás. Reglas de esta app:
+
+- **Todo texto que venga de fuera** (lo que escribe el usuario, copias importadas, menú del cole, Open Food Facts, sincronización) se muestra con `esc()`. Los identificadores se sanean en `normalizeState` (`sid`: solo letras, números y `_ . : -`) y además se escapan en los atributos.
+- **Enlaces:** `safeUrl` solo deja `http`, `https` o `mailto`; si no, se muestra como texto.
+- **Fotos importadas:** solo JPEG, PNG, WebP o GIF en base64 (nunca SVG).
+- **CSP** en una etiqueta `<meta>`: solo los dos scripts de `index.html` (por su huella SHA-256) y conexiones solo a `api.github.com`, `gist.githubusercontent.com` y `es.openfoodfacts.org`. **Si cambias cualquier script, ejecuta `python3 herramientas/actualizar-csp.py`**; si no, el navegador lo bloqueará y la app no arrancará.
+- **localStorage:** solo claves `recetario_v1_…`; nunca lee claves de otras apps.
+- **Pruebas:** `python3 pruebas/seguridad.py` (inyección en todas las pantallas, importación maliciosa, enlaces, claves de otras apps, conexiones, CSP, secretos en el repositorio y su historial) y `python3 pruebas/funciones-con-csp.py` (sincronización con GitHub simulado, fotos y Open Food Facts con la CSP activa). Necesitan `pip install playwright` y Chromium.

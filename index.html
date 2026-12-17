@@ -2,6 +2,10 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<!-- Política de seguridad: solo los scripts de este archivo (huellas SHA-256) y solo GitHub (sincronización) y Open Food Facts.
+     Si cambias el código de un script, ejecuta: python3 herramientas/actualizar-csp.py -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IGB/QWvQuV6wrHqxeukRYsNN6bZyh3dI8hXH+GLvrsk=' 'sha256-YBsZVCrHpv2UajY+q/vG8C7RCwduWjthNdbEZy1ayIU='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://es.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Recetario</title>
 <link rel="manifest" href="app.webmanifest">
@@ -623,7 +627,7 @@ html.cooking #timers{bottom:calc(94px + env(safe-area-inset-bottom))}
 /* =========================================================
    Constantes
    ========================================================= */
-const APP_VERSION='1.9.0';
+const APP_VERSION='1.9.1';
 const DB_NAME='recetario_v1', UI_KEY='recetario_v1_ui', CHANNEL_NAME='recetario';
 const UNITS=['g','kg','ml','l','cda','cdta','ud'];
 const UNIT_INFO={g:{fam:'peso',f:1},kg:{fam:'peso',f:1000},ml:{fam:'volumen',f:1},l:{fam:'volumen',f:1000},cda:{fam:'volumen',f:15},cdta:{fam:'volumen',f:5},ud:{fam:'unidades',f:1}};
@@ -790,18 +794,20 @@ function numOrNull(v){if(v==null||v==='')return null;const n=typeof v==='number'
 const posOrNull=v=>{const n=numOrNull(v);return n!=null&&n>0?n:null};
 const nonNegOrNull=v=>{const n=numOrNull(v);return n!=null&&n>=0?n:null};
 const intOrNull=v=>{const n=numOrNull(v);return n!=null&&n>=0?Math.round(n):null};
+// Identificadores: solo letras, números y _ . : - (un id importado no puede colar HTML). Es determinista: las referencias siguen cuadrando
+const sid=v=>str(v,80).replace(/[^A-Za-z0-9_.:-]/g,'_');
 const isoOr=(v,d)=>(typeof v==='string'&&!isNaN(Date.parse(v)))?v:d;
 const ymdOr=v=>parseYMD(v)?v:'';
 
 function normalizeItemCategory(c,i,now){
   if(!c||typeof c!=='object')return null;
   const name=str(c.name,80).trim();if(!name)return null;
-  return {id:str(c.id,80)||uid(),name,order:Number.isFinite(+c.order)?+c.order:i,updatedAt:isoOr(c.updatedAt,now)};
+  return {id:sid(c.id)||uid(),name,order:Number.isFinite(+c.order)?+c.order:i,updatedAt:isoOr(c.updatedAt,now)};
 }
 function normalizeItemTag(t,now){
   if(!t||typeof t!=='object')return null;
   const name=str(t.name,60).trim();if(!name)return null;
-  return {id:str(t.id,80)||uid(),name,updatedAt:isoOr(t.updatedAt,now)};
+  return {id:sid(t.id)||uid(),name,updatedAt:isoOr(t.updatedAt,now)};
 }
 function newIngredient(name,now,id){
   return {id:id||uid(),name,per100:{kcal:null,protein:null,carbs:null,fat:null,fiber:null},gPerMl:null,gramsPerUnit:null,aisle:'Otros',updatedAt:now||nowISO()};
@@ -811,7 +817,7 @@ function normalizeItemIngredient(g,aisles,now){
   const name=str(g.name,120).trim();if(!name)return null;
   const p=g.per100&&typeof g.per100==='object'?g.per100:{};
   return {
-    id:str(g.id,80)||uid(),name,
+    id:sid(g.id)||uid(),name,
     per100:{kcal:nonNegOrNull(p.kcal),protein:nonNegOrNull(p.protein),carbs:nonNegOrNull(p.carbs),fat:nonNegOrNull(p.fat),fiber:nonNegOrNull(p.fiber)},
     gPerMl:posOrNull(g.gPerMl),gramsPerUnit:posOrNull(g.gramsPerUnit),
     aisle:aisles.includes(g.aisle)?g.aisle:'Otros',staple:!!g.staple,
@@ -824,7 +830,7 @@ function normalizeItemRecipe(r,ctx){
   const lines=[];
   for(const l of arr(r.ingredients)){
     if(!l||typeof l!=='object')continue;
-    let ingId=str(l.ingId,80);
+    let ingId=sid(l.ingId);
     if(!ctx.ingIds.has(ingId)){
       // Ingrediente que no está en el catálogo: se conserva creando la entrada.
       const name=str(l.name,120).trim()||'Ingrediente sin nombre';
@@ -836,23 +842,23 @@ function normalizeItemRecipe(r,ctx){
     lines.push({ingId,qty:q,unit:UNIT_INFO[l.unit]?l.unit:'g',note:str(l.note,200).trim()});
   }
   const steps=arr(r.steps).map(s=>typeof s==='string'?{text:s}:s).filter(s=>s&&typeof s==='object').map(s=>({
-    id:str(s.id,80)||uid(),text:str(s.text,5000),
+    id:sid(s.id)||uid(),text:str(s.text,5000),
     programs:arr(s.programs).map(normalizeProgram).filter(Boolean).slice(0,10),
     acc:[...new Set(arr(s.acc).filter(a=>TM_ACC[a]))]
   })).filter(s=>s.text.trim()||s.programs.length);
   const created=isoOr(r.createdAt,now);
   return {
-    id:str(r.id,80)||uid(),
+    id:sid(r.id)||uid(),
     title:str(r.title,200).trim()||'Sin título',
     method:r.method==='thermomix'?'thermomix':'tradicional',
-    categoryId:ctx.catIds.has(r.categoryId)?r.categoryId:null,
-    tags:[...new Set(arr(r.tags).filter(t=>ctx.tagIds.has(t)))],
+    categoryId:ctx.catIds.has(sid(r.categoryId))?sid(r.categoryId):null,
+    tags:[...new Set(arr(r.tags).map(sid).filter(t=>ctx.tagIds.has(t)))],
     description:str(r.description,5000),
     servings:posOrNull(r.servings)||1,
     prepMin:intOrNull(r.prepMin),cookMin:intOrNull(r.cookMin),
     ingredients:lines,steps,
     notes:str(r.notes,10000),sourceUrl:str(r.sourceUrl,1000).trim(),
-    fav:!!r.fav,photo:str(r.photo,80)||null,
+    fav:!!r.fav,photo:sid(r.photo)||null,
     groups:Array.isArray(r.groups)?sortGroups(r.groups):null,
     cooked:[...new Set(arr(r.cooked).filter(d=>parseYMD(d)))].sort().reverse().slice(0,40),
     createdAt:created,updatedAt:isoOr(r.updatedAt,created)
@@ -893,12 +899,12 @@ function normalizeState(raw){
   // Lista de la compra
   const sh=s.shopping&&typeof s.shopping==='object'?s.shopping:{};
   const recIds=new Set(out.recipes.map(r=>r.id)),seenSel=new Set();
-  const trueKeys=o=>{const r={};if(o&&typeof o==='object')for(const k in o)if(o[k]===true)r[k]=true;return r};
+  const trueKeys=o=>{const r={};if(o&&typeof o==='object')for(const k in o)if(o[k]===true)r[k.slice(0,200).replace(/[^A-Za-z0-9_.:|-]/g,'_')]=true;return r};
   out.shopping={
-    selected:arr(sh.selected).filter(x=>x&&recIds.has(x.recipeId)&&!seenSel.has(x.recipeId)&&seenSel.add(x.recipeId)).map(x=>({recipeId:x.recipeId,servings:posOrNull(x.servings)||1})),
+    selected:arr(sh.selected).filter(x=>x&&recIds.has(sid(x.recipeId))&&!seenSel.has(sid(x.recipeId))&&seenSel.add(sid(x.recipeId))).map(x=>({recipeId:sid(x.recipeId),servings:posOrNull(x.servings)||1})),
     checked:trueKeys(sh.checked),
     have:trueKeys(sh.have),
-    extras:arr(sh.extras).filter(x=>x&&str(x.text).trim()).map(x=>({id:str(x.id,80)||uid(),text:str(x.text,200).trim(),done:!!x.done}))
+    extras:arr(sh.extras).filter(x=>x&&str(x.text).trim()).map(x=>({id:sid(x.id)||uid(),text:str(x.text,200).trim(),done:!!x.done}))
   };
   // Plan semanal y menú del cole
   out.plan=uniqById(arr(s.plan).map(p=>{
@@ -906,7 +912,7 @@ function normalizeState(raw){
     const date=ymdOr(p.date),meal=p.meal==='comida'||p.meal==='cena'?p.meal:null;if(!date||!meal)return null;
     // same: la comida de los adultos es lo mismo que la cena de ese día (el texto sirve a versiones anteriores de la app)
     const same=meal==='comida'&&p.same===true;
-    const recipeId=!same&&recIds.has(p.recipeId)?p.recipeId:null,text=same?'Igual que la cena':str(p.text,80).trim();
+    const recipeId=!same&&recIds.has(sid(p.recipeId))?sid(p.recipeId):null,text=same?'Igual que la cena':str(p.text,80).trim();
     if(!recipeId&&!text)return null;
     return {id:date+'|'+meal,date,meal,recipeId,text:recipeId?'':text,servings:same?null:posOrNull(p.servings),leftover:!!(p.leftover&&recipeId),same,updatedAt:isoOr(p.updatedAt,now)};
   }));
@@ -920,7 +926,7 @@ function normalizeState(raw){
   out.aislesAt=isoOr(s.aislesAt,'');
   out.shoppingAt=isoOr(s.shoppingAt,'');
   out.deleted={};
-  if(s.deleted&&typeof s.deleted==='object')for(const k in s.deleted)if(/^[rgctps]:/.test(k)&&isoOr(s.deleted[k],''))out.deleted[k]=s.deleted[k];
+  if(s.deleted&&typeof s.deleted==='object')for(const k in s.deleted)if(/^[rgctps]:/.test(k)&&isoOr(s.deleted[k],''))out.deleted[k.slice(0,2)+sid(k.slice(2))]=s.deleted[k];
   const st=s.settings&&typeof s.settings==='object'?s.settings:{};
   const bd=intOrNull(st.backupDays);
   out.settings={lastBackup:ymdOr(st.lastBackup),backupDays:bd==null?14:bd,backupSnooze:ymdOr(st.backupSnooze),persistAsked:!!st.persistAsked};
@@ -1199,13 +1205,13 @@ function vRecipes(){
   const chips=[...(ui.fav||state.recipes.some(r=>r.fav)?[`<button class="chip ${ui.fav?'on':''}" data-act="filter-fav">${ic('star')}Favoritas</button>`,...(hasTm||state.tags.length?['<span class="chip-sep"></span>']:[])]:[]),
     ...(hasTm?[['thermomix','Thermomix'],['tradicional','Tradicional']].map(([v,l])=>`<button class="chip method ${ui.method===v?'on':''}" data-act="filter-method" data-v="${v}">${l}</button>`):[]),
     ...(hasTm&&state.tags.length?['<span class="chip-sep"></span>']:[]),
-    ...sortedTags().map(t=>`<button class="chip ${ui.tags.includes(t.id)?'on':''}" data-act="filter-tag" data-id="${t.id}">${esc(t.name)}</button>`)];
+    ...sortedTags().map(t=>`<button class="chip ${ui.tags.includes(t.id)?'on':''}" data-act="filter-tag" data-id="${esc(t.id)}">${esc(t.name)}</button>`)];
   return `<header class="topbar"><h1>Recetas</h1><div class="actions"><button class="btn" data-act="paste-recipe" title="Pegar receta" aria-label="Pegar receta">${ic('clip')}<span class="hide-m">Pegar receta</span></button><button class="btn primary" data-act="new-recipe">${ic('plus')}<span>Nueva<span class="hide-m"> receta</span></span></button></div></header>
   ${deferredPrompt?`<button class="btn install mobile-only install-bar" data-act="install">${ic('install')}Instalar app</button>`:''}
   ${due?`<div class="banner">${ic('alert')}<span class="grow">${esc(due)}</span><button class="btn sm" data-act="export">${ic('download')}Exportar</button><button class="btn sm ghost" data-act="snooze-backup">Más tarde</button></div>`:''}
   ${state.recipes.length?`<div class="toolbar">
     <label class="search">${ic('search')}<input id="q" type="search" value="${esc(ui.q)}" placeholder="Receta, ingrediente o etiqueta" autocomplete="off" aria-label="Buscar"></label>
-    <select data-ui="cat" aria-label="Categoría"><option value="">Todas</option>${cats.map(c=>`<option value="${c.id}" ${ui.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}${state.recipes.some(r=>!r.categoryId)?`<option value="none" ${ui.cat==='none'?'selected':''}>Sin categoría</option>`:''}</select>
+    <select data-ui="cat" aria-label="Categoría"><option value="">Todas</option>${cats.map(c=>`<option value="${esc(c.id)}" ${ui.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}${state.recipes.some(r=>!r.categoryId)?`<option value="none" ${ui.cat==='none'?'selected':''}>Sin categoría</option>`:''}</select>
     <select data-ui="sort" aria-label="Orden">${sorts.map(([v,l])=>`<option value="${v}" ${ui.sort===v?'selected':''}>${l}</option>`).join('')}</select>
   </div>
   ${chips.length?`<div class="chips" data-scroll-key="tagchips">${chips.join('')}</div>`:''}`:''}
@@ -1221,10 +1227,10 @@ function cardHTML(r,ingM){
   const mc=computeMacros(r,ingM);
   const c=catById(r.categoryId),has=r.prepMin!=null||r.cookMin!=null,t=(r.prepMin||0)+(r.cookMin||0);
   const tags=r.tags.map(tagById).filter(Boolean).sort(byName);
-  return `<article class="rcard" data-act="open-recipe" data-id="${r.id}" style="--cat:${catColor(c)}" tabindex="0">
+  return `<article class="rcard" data-act="open-recipe" data-id="${esc(r.id)}" style="--cat:${catColor(c)}" tabindex="0">
     <div class="rc-media">${artHTML(c)}${r.photo?photoImg(r.photo):''}</div>
-    <button class="rc-fav ${r.fav?'on':''}" data-act="fav" data-id="${r.id}" title="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-label="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-pressed="${r.fav}"><span>${ic('star')}</span></button>
-    <button class="rc-cart ${inShopping(r.id)?'on':''}" data-act="shop-card" data-id="${r.id}" title="${inShopping(r.id)?'Quitar de la compra':'Añadir a la compra'}" aria-label="${inShopping(r.id)?'Quitar de la compra':'Añadir a la compra'}" aria-pressed="${inShopping(r.id)}"><span>${ic('cart')}</span></button>
+    <button class="rc-fav ${r.fav?'on':''}" data-act="fav" data-id="${esc(r.id)}" title="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-label="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-pressed="${r.fav}"><span>${ic('star')}</span></button>
+    <button class="rc-cart ${inShopping(r.id)?'on':''}" data-act="shop-card" data-id="${esc(r.id)}" title="${inShopping(r.id)?'Quitar de la compra':'Añadir a la compra'}" aria-label="${inShopping(r.id)?'Quitar de la compra':'Añadir a la compra'}" aria-pressed="${inShopping(r.id)}"><span>${ic('cart')}</span></button>
     <div class="rc-body"><div class="eyebrow">${esc(c?c.name:'Sin categoría')}${r.method==='thermomix'?' · Thermomix':''}</div><h3>${esc(r.title)}</h3>
     <div class="meta">${has?`<span>${ic('clock')}${fmtMin(t)}</span>`:''}<span>${ic('users')}${fmtNum(r.servings)} rac.</span><span>${ic('list')}${r.ingredients.length} ingr.</span>${ui.sort==='old'?`<span>${ic('check')}${agoText(lastAgo(r))}</span>`:''}${mc.counted?`<span title="Por ración${mc.complete?'':' (incompleto)'}">${ic('flame')}${fmtKcal(mc.perServing.kcal)}${mc.complete?'':'+'} kcal</span>`:''}</div>
     ${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t.name)}</span>`).join('')}</div>`:''}</div>
@@ -1248,18 +1254,18 @@ function vRecipe(){
     return `<li>${q}<span>${esc(g?g.name:'?')}${l.note?` <span class="note">· ${esc(l.note)}</span>`:''}</span></li>`;
   }).join('');
   return `<header class="topbar">${backBtn()}<h1></h1><div class="actions">
-      <button class="btn icon ghost" data-act="copy-recipe" data-id="${r.id}" title="Copiar como texto" aria-label="Copiar como texto">${ic('text')}</button>
-      <button class="btn icon ghost" data-act="dup-recipe" data-id="${r.id}" title="Duplicar" aria-label="Duplicar">${ic('copy')}</button>
-      <button class="btn icon ghost danger" data-act="del-recipe" data-id="${r.id}" title="Borrar" aria-label="Borrar">${ic('trash')}</button>
-      <button class="btn primary" data-act="edit-recipe" data-id="${r.id}">${ic('edit')}Editar</button></div></header>
-    ${r.photo?`<div class="hero"><img data-full="${esc(r.photo)}" alt=""></div>`:`<button class="btn sm photo-add" data-act="photo-add" data-id="${r.id}">${ic('camera')}Añadir foto</button>`}
+      <button class="btn icon ghost" data-act="copy-recipe" data-id="${esc(r.id)}" title="Copiar como texto" aria-label="Copiar como texto">${ic('text')}</button>
+      <button class="btn icon ghost" data-act="dup-recipe" data-id="${esc(r.id)}" title="Duplicar" aria-label="Duplicar">${ic('copy')}</button>
+      <button class="btn icon ghost danger" data-act="del-recipe" data-id="${esc(r.id)}" title="Borrar" aria-label="Borrar">${ic('trash')}</button>
+      <button class="btn primary" data-act="edit-recipe" data-id="${esc(r.id)}">${ic('edit')}Editar</button></div></header>
+    ${r.photo?`<div class="hero"><img data-full="${esc(r.photo)}" alt=""></div>`:`<button class="btn sm photo-add" data-act="photo-add" data-id="${esc(r.id)}">${ic('camera')}Añadir foto</button>`}
     <div style="--cat:${catColor(c)}"><div class="eyebrow">${esc(c?c.name:'Sin categoría')}</div></div>
-    <div class="title-row"><h1 class="detail-title">${esc(r.title)}</h1><button class="btn icon ghost fav-btn ${r.fav?'on':''}" data-act="fav" data-id="${r.id}" title="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-label="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-pressed="${r.fav}">${ic('star')}</button></div>
+    <div class="title-row"><h1 class="detail-title">${esc(r.title)}</h1><button class="btn icon ghost fav-btn ${r.fav?'on':''}" data-act="fav" data-id="${esc(r.id)}" title="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-label="${r.fav?'Quitar de favoritas':'Añadir a favoritas'}" aria-pressed="${r.fav}">${ic('star')}</button></div>
     ${tags.length||tm?`<div class="tags">${tm?`<span class="badge-tm">${ic('tm')}Thermomix ${TM_MODEL}</span>`:''}${tags.map(t=>`<span class="tag">${esc(t.name)}</span>`).join('')}</div>`:''}
     ${(()=>{const g=recipeGroups(r);return g.size?`<div class="gps">${groupPills(g)}</div>`:''})()}
     ${r.description?`<p class="desc">${esc(r.description)}</p>`:''}
     ${facts.length?`<div class="facts">${facts.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>`:'<div style="height:12px"></div>'}
-    ${(()=>{const td=r.cooked.includes(ymd()),ago=lastAgo(r);return `<div class="cooked-row"><button class="btn sm ${td?'done-today':''}" data-act="cooked" data-id="${r.id}" aria-pressed="${td}">${ic('check')}${td?'Hecha hoy':'La hice hoy'}</button><span class="muted">${ago==null?'Aún no la has hecho':`Última vez: ${agoText(ago).toLowerCase()} · ${r.cooked.length} ${r.cooked.length===1?'vez':'veces'}`}</span></div>`})()}
+    ${(()=>{const td=r.cooked.includes(ymd()),ago=lastAgo(r);return `<div class="cooked-row"><button class="btn sm ${td?'done-today':''}" data-act="cooked" data-id="${esc(r.id)}" aria-pressed="${td}">${ic('check')}${td?'Hecha hoy':'La hice hoy'}</button><span class="muted">${ago==null?'Aún no la has hecho':`Última vez: ${agoText(ago).toLowerCase()} · ${r.cooked.length} ${r.cooked.length===1?'vez':'veces'}`}</span></div>`})()}
     <div class="detail-grid">
       <section class="panel ingredients-panel">
         <div class="panel-head"><h2>Ingredientes</h2>
@@ -1269,12 +1275,12 @@ function vRecipe(){
         ${r.ingredients.length?shopButton(r,serv):''}
         ${macrosHTML(r,serv,ingM)}
       </section>
-      <section class="panel"><div class="panel-head"><h2>Preparación</h2>${r.steps.length?`<button class="btn primary sm" data-act="cook-start" data-id="${r.id}">${ic('play')}Modo cocina</button>`:''}</div>
+      <section class="panel"><div class="panel-head"><h2>Preparación</h2>${r.steps.length?`<button class="btn primary sm" data-act="cook-start" data-id="${esc(r.id)}">${ic('play')}Modo cocina</button>`:''}</div>
         ${r.steps.length?(()=>{
           const found=stepIngredients(r,ingM),chips=stepChips(r,found,f,ingM);
           return `<ol class="steps">${r.steps.map((s,i)=>`<li data-act="step-done">${s.text?`<div class="st-text">${hlText(s.text,found[i].ranges)}</div>`:''}${chips[i]?`<div class="ichips">${chips[i]}</div>`:''}${tm?stepTmHTML(s):''}</li>`).join('')}</ol>`})():`<p class="muted">Sin pasos</p>`}
         ${r.notes?`<h2 style="margin-top:12px">Notas</h2><p class="notes">${esc(r.notes)}</p>`:''}
-        ${r.sourceUrl?`<p><a class="src" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener">${ic('link')}${esc(r.sourceUrl)}</a></p>`:''}
+        ${r.sourceUrl?(safeUrl(r.sourceUrl)?`<p><a class="src" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${ic('link')}${esc(r.sourceUrl)}</a></p>`:`<p class="src">${ic('link')}${esc(r.sourceUrl)}</p>`):''}
       </section>
     </div>`;
 }
@@ -1301,7 +1307,7 @@ function macrosHTML(r,serv,ingM){
 function shopButton(r,serv){
   const sel=state.shopping.selected.find(x=>x.recipeId===r.id);
   const label=!sel?'Añadir a la compra':sel.servings===serv?'Quitar de la compra':`Actualizar compra a ${fmtNum(serv)} rac.`;
-  return `<button class="btn ${sel?'':'primary'} shop-add" data-act="shop-detail" data-id="${r.id}">${ic('cart')}${label}</button>`;
+  return `<button class="btn ${sel?'':'primary'} shop-add" data-act="shop-detail" data-id="${esc(r.id)}">${ic('cart')}${label}</button>`;
 }
 /* ---------- Ingredientes que se nombran en cada paso ---------- */
 // Pliega mayúsculas y tildes sin cambiar la longitud del texto (para poder resaltar en el original)
@@ -1348,7 +1354,8 @@ function stepTmHTML(s){
   const items=[...s.programs.map(p=>`<span class="pill">${ic('tm')}${esc(fmtProgram(p))}</span>`),...s.acc.map(a=>`<span class="acc">${esc(TM_ACC[a])}</span>`)];
   return (items.length?`<div class="progs">${items.join('')}</div>`:'')+warnHTML(stepWarnings(s));
 }
-function safeUrl(u){return /^https?:\/\//i.test(u)?u:'https://'+u}
+// Enlaces: solo http, https o mailto. Sin esquema se supone https. Si no es válido, devuelve '' y se muestra como texto
+function safeUrl(u){u=String(u??'').trim();if(!u)return '';if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u;try{const x=new URL(u);return /^(https?|mailto):$/.test(x.protocol)?x.href:''}catch(e){return ''}}
 function recipeToMarkdown(r){
   const c=catById(r.categoryId),ingM=ingMap(),tags=r.tags.map(tagById).filter(Boolean).map(t=>t.name);
   const out=[`# ${r.title}`],tm=r.method==='thermomix';
@@ -1441,7 +1448,7 @@ function vEdit(){
       ${f}<label class="pf"><span>Modo</span><select ${a} data-pf="mode">${opt('','Normal',p.mode)}${Object.entries(TM_MODES).map(([k,l])=>opt(k,l,p.mode)).join('')}</select></label></div>`;
   };
   const tmBox=(s,i)=>!tm?'':`<div class="tmbox">${s.programs.map((p,j)=>progRow(p,i,j)).join('')}
-      <div class="tm-foot"><button type="button" class="btn sm" data-act="ed-prog-add" data-i="${i}">${ic('plus')}Programa</button>${Object.entries(TM_ACC).map(([k,l])=>`<button type="button" class="chip ${s.acc.includes(k)?'on':''}" data-act="ed-acc" data-i="${i}" data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="tm-foot"><button type="button" class="btn sm" data-act="ed-prog-add" data-i="${i}">${ic('plus')}Programa</button>${Object.entries(TM_ACC).map(([k,l])=>`<button type="button" class="chip ${s.acc.includes(k)?'on':''}" data-act="ed-acc" data-i="${i}" data-k="${esc(k)}">${l}</button>`).join('')}</div>
       <div data-warn="${i}">${warnHTML(stepWarnings(edStepAsStep(s)))}</div></div>`;
   const stepRow=(s,i)=>`<div class="step-row"><span class="num">${i+1}</span>
       <textarea class="autosize" data-step="${i}" rows="2" aria-label="Paso ${i+1}">${esc(s.text)}</textarea>
@@ -1450,7 +1457,7 @@ function vEdit(){
   <section class="panel"><div class="ed-grid">
     <div class="field wide"><span>Tipo</span><div class="seg">${[['tradicional','Tradicional'],['thermomix','Thermomix '+TM_MODEL]].map(([v,l])=>`<button type="button" class="${d.method===v?'on':''}" data-act="ed-method" data-v="${v}">${l}</button>`).join('')}</div></div>
     <label class="field wide"><span>Título</span><input class="title-input" data-ed="title" value="${esc(d.title)}" maxlength="200" autocomplete="off"></label>
-    <label class="field half"><span>Categoría</span><select data-ed="categoryId"><option value="">Sin categoría</option>${cats.map(c=>`<option value="${c.id}" ${d.categoryId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}${newCat?`<option value="${esc(d.categoryId)}" selected>${esc(d.categoryId.slice(4))}</option>`:''}<option value="__new">+ Nueva categoría…</option></select></label>
+    <label class="field half"><span>Categoría</span><select data-ed="categoryId"><option value="">Sin categoría</option>${cats.map(c=>`<option value="${esc(c.id)}" ${d.categoryId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}${newCat?`<option value="${esc(d.categoryId)}" selected>${esc(d.categoryId.slice(4))}</option>`:''}<option value="__new">+ Nueva categoría…</option></select></label>
     <label class="field half"><span>Raciones</span><input data-ed="servings" inputmode="decimal" value="${esc(d.servings)}" autocomplete="off"></label>
     <label class="field half"><span>Preparación (min)</span><input data-ed="prepMin" inputmode="numeric" value="${esc(d.prepMin)}" autocomplete="off"></label>
     <label class="field half"><span>Cocción (min)</span><input data-ed="cookMin" inputmode="numeric" value="${esc(d.cookMin)}" autocomplete="off"></label>
@@ -1465,7 +1472,7 @@ function vEdit(){
     <label class="field wide"><span>Notas</span><textarea class="autosize" data-ed="notes" rows="2">${esc(d.notes)}</textarea></label>
     <label class="field wide"><span>Enlace de origen</span><input data-ed="sourceUrl" inputmode="url" value="${esc(d.sourceUrl)}" autocomplete="off"></label>
   </div></section>
-  <div class="ed-foot">${d.isNew?'':`<button class="btn danger" data-act="del-recipe" data-id="${d.id}">${ic('trash')}Borrar</button>`}<span class="grow"></span><button class="btn" data-act="back">Cancelar</button><button class="btn primary" data-act="ed-save">${ic('check')}Guardar</button></div>
+  <div class="ed-foot">${d.isNew?'':`<button class="btn danger" data-act="del-recipe" data-id="${esc(d.id)}">${ic('trash')}Borrar</button>`}<span class="grow"></span><button class="btn" data-act="back">Cancelar</button><button class="btn primary" data-act="ed-save">${ic('check')}Guardar</button></div>
   <datalist id="ing-names">${state.ingredients.slice().sort(byName).map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>`;
 }
 function edAutoGroups(){
@@ -1474,7 +1481,7 @@ function edAutoGroups(){
 }
 function edGroupsHTML(){
   const d=editor,auto=d.groups==null,gs=auto?edAutoGroups():new Set(d.groups);
-  return `<div class="chips wrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip ${gs.has(k)?'on':''}" data-act="ed-group" data-g="${k}" aria-pressed="${gs.has(k)}">${l}</button>`).join('')}${auto?`<span class="auto-note">Automático</span>`:`<button type="button" class="linkbtn" data-act="ed-group-auto">Volver a automático</button>`}</div>`;
+  return `<div class="chips wrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip ${gs.has(k)?'on':''}" data-act="ed-group" data-g="${esc(k)}" aria-pressed="${gs.has(k)}">${l}</button>`).join('')}${auto?`<span class="auto-note">Automático</span>`:`<button type="button" class="linkbtn" data-act="ed-group-auto">Volver a automático</button>`}</div>`;
 }
 const refreshEdGroups=()=>{const b=$('#ed-groups');if(b&&editor)b.innerHTML=edGroupsHTML()};
 async function editorSave(){
@@ -1534,11 +1541,11 @@ function vCategories(){
   return `<header class="topbar">${backBtn('mobile-only')}<h1>Categorías</h1></header>
   <form class="addrow" data-form="cat-add"><input name="name" placeholder="Nueva categoría" autocomplete="off" maxlength="80" aria-label="Nueva categoría"><button class="btn primary">${ic('plus')}Añadir</button></form>
   ${cats.length?`<div class="list">${cats.map((c,i)=>`<div class="row"><span class="dot" style="background:${catColor(c)}"></span>
-    <input class="inline grow" data-rename="cat" data-id="${c.id}" value="${esc(c.name)}" maxlength="80" aria-label="Nombre de la categoría">
-    <button class="cnt-btn" data-act="cat-open" data-id="${c.id}">${cnt.get(c.id)||0} rec.</button>
-    <button class="btn icon sm ghost" data-act="cat-move" data-id="${c.id}" data-d="-1" ${i===0?'disabled':''} aria-label="Subir">${ic('up')}</button>
-    <button class="btn icon sm ghost" data-act="cat-move" data-id="${c.id}" data-d="1" ${i===cats.length-1?'disabled':''} aria-label="Bajar">${ic('down')}</button>
-    <button class="btn icon sm ghost danger" data-act="cat-del" data-id="${c.id}" aria-label="Borrar">${ic('trash')}</button></div>`).join('')}</div>`:`<div class="empty">${ic('folder')}<h2>Sin categorías</h2></div>`}`;
+    <input class="inline grow" data-rename="cat" data-id="${esc(c.id)}" value="${esc(c.name)}" maxlength="80" aria-label="Nombre de la categoría">
+    <button class="cnt-btn" data-act="cat-open" data-id="${esc(c.id)}">${cnt.get(c.id)||0} rec.</button>
+    <button class="btn icon sm ghost" data-act="cat-move" data-id="${esc(c.id)}" data-d="-1" ${i===0?'disabled':''} aria-label="Subir">${ic('up')}</button>
+    <button class="btn icon sm ghost" data-act="cat-move" data-id="${esc(c.id)}" data-d="1" ${i===cats.length-1?'disabled':''} aria-label="Bajar">${ic('down')}</button>
+    <button class="btn icon sm ghost danger" data-act="cat-del" data-id="${esc(c.id)}" aria-label="Borrar">${ic('trash')}</button></div>`).join('')}</div>`:`<div class="empty">${ic('folder')}<h2>Sin categorías</h2></div>`}`;
 }
 /* ---------- Etiquetas ---------- */
 function vTags(){
@@ -1546,9 +1553,9 @@ function vTags(){
   return `<header class="topbar">${backBtn('mobile-only')}<h1>Etiquetas</h1></header>
   <form class="addrow" data-form="tag-add"><input name="name" placeholder="Nueva etiqueta" autocomplete="off" maxlength="60" aria-label="Nueva etiqueta"><button class="btn primary">${ic('plus')}Añadir</button></form>
   ${tags.length?`<div class="list">${tags.map(t=>`<div class="row">
-    <input class="inline grow" data-rename="tag" data-id="${t.id}" value="${esc(t.name)}" maxlength="60" aria-label="Nombre de la etiqueta">
-    <button class="cnt-btn" data-act="tag-open" data-id="${t.id}">${cnt.get(t.id)||0} rec.</button>
-    <button class="btn icon sm ghost danger" data-act="tag-del" data-id="${t.id}" aria-label="Borrar">${ic('trash')}</button></div>`).join('')}</div>`:`<div class="empty">${ic('tag')}<h2>Sin etiquetas</h2></div>`}`;
+    <input class="inline grow" data-rename="tag" data-id="${esc(t.id)}" value="${esc(t.name)}" maxlength="60" aria-label="Nombre de la etiqueta">
+    <button class="cnt-btn" data-act="tag-open" data-id="${esc(t.id)}">${cnt.get(t.id)||0} rec.</button>
+    <button class="btn icon sm ghost danger" data-act="tag-del" data-id="${esc(t.id)}" aria-label="Borrar">${ic('trash')}</button></div>`).join('')}</div>`:`<div class="empty">${ic('tag')}<h2>Sin etiquetas</h2></div>`}`;
 }
 /* ---------- Catálogo de ingredientes ---------- */
 function vIngredients(){
@@ -1575,12 +1582,12 @@ function vIngResults(){
   const list=state.ingredients.filter(i=>(!q||norm(i.name).includes(q))&&(!ui.ingPending||ingNeeds(i,uses).length)&&(!ui.ingStaple||i.staple)).sort(byName);
   if(!list.length)return `<div class="empty">${ic('search')}<h2>Sin resultados</h2></div>`;
   return `<div class="count">${list.length} ${list.length===1?'ingrediente':'ingredientes'}</div><div class="list">${list.map(g=>`<div class="row ingrow">
-    <input class="inline nm" data-rename="ing" data-id="${g.id}" value="${esc(g.name)}" maxlength="120" aria-label="Nombre del ingrediente">
-    <select data-aisle="${g.id}" aria-label="Sección del súper">${state.aisles.map(a=>`<option ${g.aisle===a?'selected':''}>${esc(a)}</option>`).join('')}</select>
-    ${(()=>{const n=ingNeeds(g,uses);return `<button class="cnt-btn ${n.length?'inc':''}" data-act="ing-edit" data-id="${g.id}" aria-label="Datos de ${esc(g.name)}">${n.length?'Incompleto':hasMacros(g)?esc(fmtKcal(g.per100.kcal))+' kcal':'Sin macros'}</button>`})()}
-    <button class="cnt-btn" data-act="ing-open" data-id="${g.id}">${cnt.get(g.id)||0} rec.</button>
-    <button class="btn icon sm ghost staple ${g.staple?'on':''}" data-act="ing-staple" data-id="${g.id}" title="${g.staple?'Básico de casa: no sale en la compra':'Marcar como básico de casa'}" aria-label="Básico de casa: ${esc(g.name)}" aria-pressed="${g.staple}">${ic('home')}</button>
-    <button class="btn icon sm ghost danger" data-act="ing-del" data-id="${g.id}" aria-label="Borrar">${ic('trash')}</button></div>`).join('')}</div>`;
+    <input class="inline nm" data-rename="ing" data-id="${esc(g.id)}" value="${esc(g.name)}" maxlength="120" aria-label="Nombre del ingrediente">
+    <select data-aisle="${esc(g.id)}" aria-label="Sección del súper">${state.aisles.map(a=>`<option ${g.aisle===a?'selected':''}>${esc(a)}</option>`).join('')}</select>
+    ${(()=>{const n=ingNeeds(g,uses);return `<button class="cnt-btn ${n.length?'inc':''}" data-act="ing-edit" data-id="${esc(g.id)}" aria-label="Datos de ${esc(g.name)}">${n.length?'Incompleto':hasMacros(g)?esc(fmtKcal(g.per100.kcal))+' kcal':'Sin macros'}</button>`})()}
+    <button class="cnt-btn" data-act="ing-open" data-id="${esc(g.id)}">${cnt.get(g.id)||0} rec.</button>
+    <button class="btn icon sm ghost staple ${g.staple?'on':''}" data-act="ing-staple" data-id="${esc(g.id)}" title="${g.staple?'Básico de casa: no sale en la compra':'Marcar como básico de casa'}" aria-label="Básico de casa: ${esc(g.name)}" aria-pressed="${g.staple}">${ic('home')}</button>
+    <button class="btn icon sm ghost danger" data-act="ing-del" data-id="${esc(g.id)}" aria-label="Borrar">${ic('trash')}</button></div>`).join('')}</div>`;
 }
 /* ---------- Lista de la compra ---------- */
 // Color e icono de cada sección, según su nombre: siguen funcionando si se renombra («Frutería», «Carnes»…)
@@ -1659,9 +1666,9 @@ function shopLine(l,hidden){
   const body=`<span class="sl-q ${l.label?'':'muted'}">${esc(l.label||'al gusto')}</span><span class="sl-name">${esc(l.name)}${l.plusTaste?` <span class="note">· y al gusto</span>`:''}</span>`;
   const k=esc(l.key);
   return `<div class="sl-item">
-    ${hidden?`<div class="sl-row static">${body}</div><button class="btn sm ghost" data-act="shop-have" data-key="${k}" title="Volver a la lista" aria-label="Volver a la lista: ${esc(l.name)}">${ic('undo')}<span class="hide-m">Volver a la lista</span></button>`
-    :`<div class="sl-row ${l.checked?'done':''}" data-act="shop-check" data-key="${k}" role="checkbox" aria-checked="${l.checked}" tabindex="0"><span class="sl-box">${ic('check')}</span>${body}</div>
-    <button class="btn sm ghost" data-act="shop-have" data-key="${k}" title="Ya lo tengo" aria-label="Ya lo tengo: ${esc(l.name)}">${ic('home')}<span class="hide-m">Ya lo tengo</span></button>
+    ${hidden?`<div class="sl-row static">${body}</div><button class="btn sm ghost" data-act="shop-have" data-key="${esc(k)}" title="Volver a la lista" aria-label="Volver a la lista: ${esc(l.name)}">${ic('undo')}<span class="hide-m">Volver a la lista</span></button>`
+    :`<div class="sl-row ${l.checked?'done':''}" data-act="shop-check" data-key="${esc(k)}" role="checkbox" aria-checked="${l.checked}" tabindex="0"><span class="sl-box">${ic('check')}</span>${body}</div>
+    <button class="btn sm ghost" data-act="shop-have" data-key="${esc(k)}" title="Ya lo tengo" aria-label="Ya lo tengo: ${esc(l.name)}">${ic('home')}<span class="hide-m">Ya lo tengo</span></button>
     ${l.aisle==='Otros'&&state.aisles.length>1&&l.ingId?`<select data-aisle="${esc(l.ingId)}" aria-label="Sección del súper de ${esc(l.name)}">${state.aisles.map(a=>`<option ${a==='Otros'?'selected':''}>${esc(a)}</option>`).join('')}</select>`:''}`}
   </div>`;
 }
@@ -1673,10 +1680,10 @@ function vShopping(){
   const head=`<header class="topbar"><h1>Lista de la compra</h1><div class="actions">
     <button class="btn icon ghost" data-act="shop-copy" title="Copiar como texto" aria-label="Copiar como texto" ${hasAny?'':'disabled'}>${ic('text')}</button>
     <button class="btn icon ghost danger" data-act="shop-clear" title="Vaciar lista" aria-label="Vaciar lista" ${hasAny?'':'disabled'}>${ic('trash')}</button></div></header>`;
-  const recipes=sh.selected.map(x=>{const r=recipeById(x.recipeId);if(!r)return '';return `<div class="row sr-row"><button class="linkbtn" data-act="open-recipe" data-id="${r.id}">${esc(r.title)}</button>
-    <div class="serv"><button class="btn icon sm" data-act="shop-serv" data-id="${r.id}" data-d="-1" aria-label="Menos raciones">−</button><input data-shop-serv="${r.id}" inputmode="decimal" value="${esc(qtyStr(x.servings))}" aria-label="Raciones de ${esc(r.title)}"><button class="btn icon sm" data-act="shop-serv" data-id="${r.id}" data-d="1" aria-label="Más raciones">+</button></div>
-    <button class="btn icon sm ghost danger" data-act="shop-remove" data-id="${r.id}" aria-label="Quitar ${esc(r.title)}">${ic('x')}</button></div>`}).join('');
-  const extras=`<h2 class="sec">Artículos sueltos</h2>${sh.extras.length?`<div class="list">${sh.extras.map(x=>`<div class="sl-item"><div class="sl-row ${x.done?'done':''}" data-act="shop-extra" data-id="${x.id}" role="checkbox" aria-checked="${x.done}" tabindex="0"><span class="sl-box">${ic('check')}</span><span class="sl-name">${esc(x.text)}</span></div><button class="btn icon sm ghost danger" data-act="shop-extra-del" data-id="${x.id}" aria-label="Quitar ${esc(x.text)}">${ic('x')}</button></div>`).join('')}</div>`:''}
+  const recipes=sh.selected.map(x=>{const r=recipeById(x.recipeId);if(!r)return '';return `<div class="row sr-row"><button class="linkbtn" data-act="open-recipe" data-id="${esc(r.id)}">${esc(r.title)}</button>
+    <div class="serv"><button class="btn icon sm" data-act="shop-serv" data-id="${esc(r.id)}" data-d="-1" aria-label="Menos raciones">−</button><input data-shop-serv="${esc(r.id)}" inputmode="decimal" value="${esc(qtyStr(x.servings))}" aria-label="Raciones de ${esc(r.title)}"><button class="btn icon sm" data-act="shop-serv" data-id="${esc(r.id)}" data-d="1" aria-label="Más raciones">+</button></div>
+    <button class="btn icon sm ghost danger" data-act="shop-remove" data-id="${esc(r.id)}" aria-label="Quitar ${esc(r.title)}">${ic('x')}</button></div>`}).join('');
+  const extras=`<h2 class="sec">Artículos sueltos</h2>${sh.extras.length?`<div class="list">${sh.extras.map(x=>`<div class="sl-item"><div class="sl-row ${x.done?'done':''}" data-act="shop-extra" data-id="${esc(x.id)}" role="checkbox" aria-checked="${x.done}" tabindex="0"><span class="sl-box">${ic('check')}</span><span class="sl-name">${esc(x.text)}</span></div><button class="btn icon sm ghost danger" data-act="shop-extra-del" data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.text)}">${ic('x')}</button></div>`).join('')}</div>`:''}
     <form class="addrow" data-form="extra-add"><input name="name" placeholder="Añadir artículo" autocomplete="off" maxlength="200" aria-label="Añadir artículo"><button class="btn primary" aria-label="Añadir">${ic('plus')}</button></form>`;
   const sections=list.sections.map(sec=>{const left=sec.lines.filter(l=>!l.checked).length;
     const open=!ui.shopCollapsed.includes(sec.aisle);
@@ -1707,7 +1714,7 @@ const ING_FIELDS=[['kcal','Energía (kcal)'],['protein','Proteínas (g)'],['carb
 async function editIngredient(id,draft){
   const g=state.ingredients.find(i=>i.id===id);if(!g)return;
   const v=draft||{...Object.fromEntries(ING_FIELDS.map(([k])=>[k,g.per100[k]==null?'':qtyStr(g.per100[k])])),gPerMl:g.gPerMl==null?'':qtyStr(g.gPerMl),gramsPerUnit:g.gramsPerUnit==null?'':qtyStr(g.gramsPerUnit)};
-  const fld=(k,l)=>`<label class="field"><span>${l}</span><input name="${k}" inputmode="decimal" value="${esc(v[k])}" autocomplete="off"></label>`;
+  const fld=(k,l)=>`<label class="field"><span>${l}</span><input name="${esc(k)}" inputmode="decimal" value="${esc(v[k])}" autocomplete="off"></label>`;
   const res=await modal({title:g.name,withData:true,sticky:true,noFocus:true,
     body:`<button type="button" class="btn sm" data-act="off-open" data-q="${esc(g.name)}">${ic('search')}Buscar en Open Food Facts</button><div id="off-box"></div>
       <h3 class="ed-sec">Por 100 g, en crudo</h3><div class="ed-2">${ING_FIELDS.map(([k,l])=>fld(k,l)).join('')}</div>
@@ -1749,7 +1756,7 @@ function parseOff(data){
   }
   return out.slice(0,10);
 }
-const offNote=()=>`<p class="off-note">Datos de <a href="https://es.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (licencia ODbL)</p>`;
+const offNote=()=>`<p class="off-note">Datos de <a href="https://es.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (licencia ODbL)</p>`;
 function offForm(q){return `<div class="off-search"><input id="off-q" value="${esc(q)}" autocomplete="off" aria-label="Producto"><button type="button" class="btn primary" data-act="off-search">Buscar</button></div><div id="off-res"></div>`}
 async function offSearch(){
   const inp=$('#off-q'),box=$('#off-res'),btn=$('[data-act=off-search]');if(!inp||!box)return;
@@ -1764,7 +1771,7 @@ async function offSearch(){
     $('#off-res').innerHTML=offResults.length?`<div class="off-list">${offResults.map((p,i)=>`<button type="button" class="off-item" data-act="off-pick" data-i="${i}">${esc(p.name)}${p.brand?` · ${esc(p.brand)}`:''}<small>${esc(fmtKcal(p.kcal))} kcal · ${esc(fmtG(p.protein))} prot. · ${esc(fmtG(p.carbs))} hidr. · ${esc(fmtG(p.fat))} grasas</small></button>`).join('')}</div>${offNote()}`:`<p class="off-note">Sin resultados con datos completos.</p>${offNote()}`;
   }catch(e){
     console.warn(e);
-    if($('#off-res'))$('#off-res').innerHTML=`<p class="off-note">No se ha podido buscar desde aquí. <a href="${esc(OFF_LINK(q))}" target="_blank" rel="noopener">Abrir la búsqueda en Open Food Facts</a></p>`;
+    if($('#off-res'))$('#off-res').innerHTML=`<p class="off-note">No se ha podido buscar desde aquí. <a href="${esc(OFF_LINK(q))}" target="_blank" rel="noopener noreferrer">Abrir la búsqueda en Open Food Facts</a></p>`;
   }finally{clearTimeout(t);const b=$('[data-act=off-search]');if(b)b.disabled=false}
 }
 /* ---------- Ajustes ---------- */
@@ -1935,6 +1942,12 @@ function vHelp(){
 /* =========================================================
    Copias de seguridad
    ========================================================= */
+// Foto de una copia importada: solo imágenes de mapa de bits (nunca SVG, que puede llevar código)
+function dataUrlToBlob(u){
+  const m=typeof u==='string'&&/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(u);if(!m)return null;
+  const bin=atob(m[2]),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+  return new Blob([a],{type:m[1]});
+}
 const blobToDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
 async function exportJSON(){
   const photos={};
@@ -1996,7 +2009,7 @@ async function importFile(file){
   });
   if(db){
     const used=usedPhotos();let n=0;
-    for(const id in photos){try{if(used.has(id)&&/^data:image\//.test(photos[id])){const b=await (await fetch(photos[id])).blob();await idbPut('photos',id,b);n++}}catch(e){console.error(e)}}
+    for(const id in photos){try{const b=used.has(id)&&dataUrlToBlob(photos[id]);if(b){await idbPut('photos',id,b);n++}}catch(e){console.error(e)}}
     if(n)refreshView();
   }
 }
@@ -2323,10 +2336,10 @@ function vCook(){
   const n=r.steps.length,ingM=ingMap(),serv=ui.cookServ>0?ui.cookServ:r.servings,f=serv/r.servings,tm=r.method==='thermomix';
   const i=ui.cookStep=Math.min(Math.max(0,ui.cookStep|0),Math.max(0,n-1));
   const found=stepIngredients(r,ingM),chips=stepChips(r,found,f,ingM);
-  const tbtns=k=>{const ts=stepTimes(r.steps[k].text);return ts.length?`<div class="cook-timers">${ts.map(x=>`<button class="btn" data-act="timer-start" data-sec="${x.sec}" data-step="${k}">${ic('timer')}${esc(x.label)}</button>`).join('')}</div>`:''};
+  const tbtns=k=>{const ts=stepTimes(r.steps[k].text);return ts.length?`<div class="cook-timers">${ts.map(x=>`<button class="btn" data-act="timer-start" data-sec="${x.sec}" data-step="${esc(k)}">${ic('timer')}${esc(x.label)}</button>`).join('')}</div>`:''};
   const body=k=>{const s=r.steps[k];return `${s.text?`<div class="cook-text">${hlText(s.text,found[k].ranges)}</div>`:''}${chips[k]?`<div class="ichips">${chips[k]}</div>`:''}${tm?cookProgsHTML(s):''}${tbtns(k)}`};
   const ings=r.ingredients.map((l,k)=>{const g=ingM.get(l.ingId);
-    return `<button class="cook-ing ${cook.ings.has(k)?'done':''}" data-act="cook-ing" data-k="${k}"><b class="${l.qty==null?'muted':''}">${l.qty==null?'al gusto':esc(fmtQty(l.qty*f,l.unit))}</b><span>${esc(g?g.name:'?')}${l.note?` <small>· ${esc(l.note)}</small>`:''}</span></button>`}).join('');
+    return `<button class="cook-ing ${cook.ings.has(k)?'done':''}" data-act="cook-ing" data-k="${esc(k)}"><b class="${l.qty==null?'muted':''}">${l.qty==null?'al gusto':esc(fmtQty(l.qty*f,l.unit))}</b><span>${esc(g?g.name:'?')}${l.note?` <small>· ${esc(l.note)}</small>`:''}</span></button>`}).join('');
   const list=ui.cookList&&n>0;
   return `<div class="cook ${cook.sheet?'sheet':''}">
     <div class="cook-top">
@@ -2338,7 +2351,7 @@ function vCook(){
     </div>
     ${list||!n?'':`<div class="cook-bar"><i style="width:${(i+1)/n*100}%"></i></div>`}
     <div class="cook-grid">
-      <div class="cook-main">${!n?'<p class="muted">Esta receta no tiene pasos</p>':list?`<ol class="cook-steps">${r.steps.map((s,k)=>`<li class="${cook.done.has(k)?'done':''}" data-act="cook-tick" data-k="${k}">${body(k)}</li>`).join('')}</ol>`:body(i)}</div>
+      <div class="cook-main">${!n?'<p class="muted">Esta receta no tiene pasos</p>':list?`<ol class="cook-steps">${r.steps.map((s,k)=>`<li class="${cook.done.has(k)?'done':''}" data-act="cook-tick" data-k="${esc(k)}">${body(k)}</li>`).join('')}</ol>`:body(i)}</div>
       ${ings?`<div class="cook-back" data-act="cook-sheet"></div><aside class="cook-ings"><h2>Ingredientes<button class="btn icon sm ghost sheet-x" data-act="cook-sheet" aria-label="Cerrar">${ic('x')}</button></h2>${ings}</aside>`:''}
     </div>
     ${list||!n?`<div class="cook-nav one"><button class="btn primary" data-act="cook-finish">${ic('check')}Terminar</button></div>`:`<div class="cook-nav"><button class="btn" data-act="cook-go" data-d="-1" ${i===0?'disabled':''}>${ic('left')}Anterior</button><button class="btn primary" data-act="cook-go" data-d="1">${i<n-1?`Siguiente${ic('right')}`:`${ic('check')}Terminar`}</button></div>`}
@@ -2556,11 +2569,14 @@ async function findGist(){
   for(const g of await listGists())if(g.files&&g.files[SYNC_FILE]&&(!best||tsOf(g.created_at)<tsOf(best.created_at)))best=g;
   return best?best.id:'';
 }
+// Los archivos grandes se leen de su dirección «raw», que solo puede ser de GitHub
+const okRaw=u=>typeof u==='string'&&u.startsWith('https://gist.githubusercontent.com/');
 async function readGist(id){
   const g=await (await gh('/gists/'+encodeURIComponent(id))).json(),f=g.files&&g.files[SYNC_FILE];
   if(!f)return null;
   if(f.truncated||typeof f.content!=='string'){
-    let r;try{r=await fetch(f.raw_url,{cache:'no-store'})}catch(e){throw syncErr('network','No se ha podido conectar con GitHub.')}
+    if(!okRaw(f.raw_url))throw syncErr('http','GitHub ha respondido con una dirección inesperada.');
+    let r;try{r=await fetch(f.raw_url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})}catch(e){throw syncErr('network','No se ha podido conectar con GitHub.')}
     if(!r.ok)throw syncErr('http','GitHub ha respondido con un error ('+r.status+').');
     return r.text();
   }
@@ -2611,8 +2627,8 @@ async function syncPhotos(st,salt){
   // Bajar lo que falta aquí
   const fullGist=new Map();
   async function readPhoto(r){
-    if(r.raw&&!syncRt.rawBlocked){
-      try{const x=await fetch(r.raw,{cache:'no-store'});if(x.ok)return await x.text()}catch(e){syncRt.rawBlocked=true}
+    if(r.raw&&okRaw(r.raw)&&!syncRt.rawBlocked){
+      try{const x=await fetch(r.raw,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(x.ok)return await x.text()}catch(e){syncRt.rawBlocked=true}
     }
     // Vía alternativa: leer el Gist entero una sola vez por ciclo
     if(!fullGist.has(r.gid))fullGist.set(r.gid,await (await gh('/gists/'+encodeURIComponent(r.gid))).json());
@@ -2639,15 +2655,59 @@ async function syncPhotos(st,salt){
 }
 
 /* ---- Ciclo ---- */
-function loadSyncCfg(){
-  try{
-    const c=JSON.parse(localStorage.getItem(SYNC_KEY));
-    if(c&&typeof c==='object'&&c.token&&c.pass)return {token:String(c.token),pass:String(c.pass),gistId:String(c.gistId||''),lastSync:isoOr(c.lastSync,''),synced:!!c.synced,photoSig:String(c.photoSig||'')};
-  }catch(e){}
-  return null;
+/* ---- Token y contraseña: fuera de localStorage ----
+   localStorage lo comparten todas las apps de carlosmera10.github.io y cualquier script que lo vuelque se llevaría el token.
+   Por eso el token y la contraseña van cifrados en una base IndexedDB propia, con una clave AES no exportable
+   que el navegador guarda y nunca deja leer. En localStorage (SYNC_KEY) solo quedan datos sin valor: id del Gist y fechas. */
+const SECRET_DB='recetario_v1_secretos';
+let secretDb=null,secretSaved='';
+function openSecretDB(){
+  return new Promise((res,rej)=>{const rq=indexedDB.open(SECRET_DB,1);
+    rq.onupgradeneeded=()=>{if(!rq.result.objectStoreNames.contains('kv'))rq.result.createObjectStore('kv')};
+    rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error);rq.onblocked=()=>rej(new Error('bloqueada'))});
 }
-let syncCfg=loadSyncCfg();
-function saveSyncCfg(){try{if(syncCfg)localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg));else localStorage.removeItem(SYNC_KEY)}catch(e){}}
+function sdbReq(mode,fn){return new Promise((res,rej)=>{const t=secretDb.transaction('kv',mode),rq=fn(t.objectStore('kv'));t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
+async function secretKey(){
+  let k=await sdbReq('readonly',os=>os.get('key'));
+  if(!k){k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);await sdbReq('readwrite',os=>os.put(k,'key'))}
+  return k;
+}
+async function writeSecrets(obj){
+  if(!secretDb)secretDb=await openSecretDB();
+  if(!obj){await sdbReq('readwrite',os=>os.delete('sync'));return}
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await secretKey(),te.encode(JSON.stringify(obj)));
+  await sdbReq('readwrite',os=>os.put({iv,ct},'sync'));
+}
+async function readSecrets(){
+  if(!secretDb)secretDb=await openSecretDB();
+  const v=await sdbReq('readonly',os=>os.get('sync'));if(!v)return null;
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:v.iv},await secretKey(),v.ct);
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+const syncMeta=c=>({gistId:String(c.gistId||''),lastSync:isoOr(c.lastSync,''),synced:!!c.synced,photoSig:String(c.photoSig||'')});
+let syncCfg=null;
+// Al arrancar: lee el token cifrado y, si aún está en localStorage (versiones anteriores), lo traslada y lo borra de allí
+async function initSyncCfg(){
+  let meta=null;try{meta=JSON.parse(localStorage.getItem(SYNC_KEY))}catch(e){}
+  if(!meta||typeof meta!=='object')meta=null;
+  let sec=null;
+  try{sec=await readSecrets()}catch(e){console.warn('secretos',e)}
+  if(meta&&meta.token&&meta.pass){
+    const legacy={token:String(meta.token),pass:String(meta.pass)};
+    syncCfg={...legacy,...syncMeta(meta)};
+    try{await writeSecrets(legacy);secretSaved=JSON.stringify(legacy);localStorage.setItem(SYNC_KEY,JSON.stringify(syncMeta(meta)))}
+    catch(e){console.warn('No se ha podido trasladar el token',e)}
+    return;
+  }
+  if(sec&&sec.token&&sec.pass&&meta){syncCfg={token:String(sec.token),pass:String(sec.pass),...syncMeta(meta)};secretSaved=JSON.stringify({token:syncCfg.token,pass:syncCfg.pass})}
+  else if(sec&&!meta){try{await writeSecrets(null)}catch(e){}}
+}
+function saveSyncCfg(){
+  try{if(syncCfg)localStorage.setItem(SYNC_KEY,JSON.stringify(syncMeta(syncCfg)));else localStorage.removeItem(SYNC_KEY)}catch(e){}
+  const sec=syncCfg?JSON.stringify({token:syncCfg.token,pass:syncCfg.pass}):'';
+  if(sec!==secretSaved){secretSaved=sec;writeSecrets(syncCfg?{token:syncCfg.token,pass:syncCfg.pass}:null).catch(e=>{console.error(e);toast('No se ha podido guardar el token en este dispositivo',{icon:'alert'})})}
+}
 const syncRt={busy:false,pending:false,timer:null,status:'off',err:null,halt:'',toastKind:'',note:'',rawBlocked:false};
 async function syncCycle(){
   if(!syncCfg.gistId){syncCfg.gistId=await findGist();saveSyncCfg()}
@@ -2839,7 +2899,7 @@ function schoolGroups(d){
 }
 const sortGroups=list=>GROUPS.map(g=>g[0]).filter(k=>list.includes(k));
 const groupPills=gs=>GROUPS.filter(([k])=>gs.has(k)).map(([k,l])=>`<span class="gp" style="--g:${GROUP_COLOR[k]}">${l}</span>`).join('');
-const groupChips=(gs,name='groups')=>`<div class="chips wrap gchips">${GROUPS.map(([k,l])=>`<button type="button" class="chip ${gs.has(k)?'on':''}" data-act="gchip" data-g="${k}">${l}</button>`).join('')}<input type="hidden" name="${name}" value="${[...gs].join(',')}"></div>`;
+const groupChips=(gs,name='groups')=>`<div class="chips wrap gchips">${GROUPS.map(([k,l])=>`<button type="button" class="chip ${gs.has(k)?'on':''}" data-act="gchip" data-g="${esc(k)}">${l}</button>`).join('')}<input type="hidden" name="${name}" value="${[...gs].join(',')}"></div>`;
 
 /* =========================================================
    Plan semanal
@@ -2990,12 +3050,12 @@ function dayCard(d,today){
   const meal=m=>{
     const key=planKey(ds,m),e=planEntry(key);let inner='';
     if(m==='comida'&&!we&&sd)inner+=cole
-      ?`<button class="school" data-act="school-day" data-date="${ds}"><span class="sc-tag">${ic('school')}Cole</span><span class="sc-d">${sd.dishes.map(esc).join(' · ')}</span><span class="ps-s">${groupPills(schoolGroups(sd))}</span></button>`
-      :`<button class="school hol" data-act="school-day" data-date="${ds}"><span class="sc-tag">${ic('school')}Festivo</span></button>`;
+      ?`<button class="school" data-act="school-day" data-date="${esc(ds)}"><span class="sc-tag">${ic('school')}Cole</span><span class="sc-d">${sd.dishes.map(esc).join(' · ')}</span><span class="ps-s">${groupPills(schoolGroups(sd))}</span></button>`
+      :`<button class="school hol" data-act="school-day" data-date="${esc(ds)}"><span class="sc-tag">${ic('school')}Festivo</span></button>`;
     // Los días de cole, la comida del plan es la de los adultos y la cena, la de los niños
     if(cole)inner+=`<span class="sc-tag who">${ic('users')}${m==='comida'?'Adultos':'Niños'}</span>`;
     if(e)inner+=slotHTML(e);
-    else inner+=`<div class="pempty">${m==='comida'?`<button class="btn sm" data-act="plan-same" data-key="${key}">${ic('link')}Igual que la cena</button>`:''}<button class="btn sm" data-act="plan-propose" data-key="${key}">${ic('sparkle')}Proponer</button><button class="btn sm ghost" data-act="plan-pick" data-key="${key}">${ic('plus')}Elegir</button></div>`;
+    else inner+=`<div class="pempty">${m==='comida'?`<button class="btn sm" data-act="plan-same" data-key="${esc(key)}">${ic('link')}Igual que la cena</button>`:''}<button class="btn sm" data-act="plan-propose" data-key="${esc(key)}">${ic('sparkle')}Proponer</button><button class="btn sm ghost" data-act="plan-pick" data-key="${esc(key)}">${ic('plus')}Elegir</button></div>`;
     if(!(e&&e.same)){
       const ctx=slotContext(ds,m);
       if(e){const bad=conflicts(entryGroups(e),ctx);if(bad.length)inner+=`<p class="phint bad">${ic('alert')}Repite ${esc(bad.join(' y '))}</p>`}
@@ -3075,7 +3135,7 @@ function sameAsDinner(key){
 // Elegir receta para un hueco: arriba las mejores para ese día; el buscador mira todas
 function pickSlot(key){
   const [ds,m]=key.split('|'),ranked=rankFor(ds,m,true),ctx=slotContext(ds,m);
-  const row=x=>{const c=catById(x.r.categoryId);return `<button class="pick-item" data-pick="${x.r.id}"><span class="ps-m" style="--cat:${catColor(c)}">${artHTML(c)}${x.r.photo?photoImg(x.r.photo):''}</span><span class="ps-t"><b>${esc(x.r.title)}</b><span class="ps-s">${groupPills(x.g)}${x.why.map(w=>`<em class="${w.bad?'bad':''}">${esc(w.t)}</em>`).join('')}</span></span></button>`};
+  const row=x=>{const c=catById(x.r.categoryId);return `<button class="pick-item" data-pick="${esc(x.r.id)}"><span class="ps-m" style="--cat:${catColor(c)}">${artHTML(c)}${x.r.photo?photoImg(x.r.photo):''}</span><span class="ps-t"><b>${esc(x.r.title)}</b><span class="ps-s">${groupPills(x.g)}${x.why.map(w=>`<em class="${w.bad?'bad':''}">${esc(w.t)}</em>`).join('')}</span></span></button>`};
   const listHTML=q=>{
     const t=norm(q).split(' ').filter(Boolean);
     const list=t.length?ranked.filter(x=>t.every(w=>norm(x.r.title).includes(w))):ranked.filter(x=>x.ok);
@@ -3191,7 +3251,7 @@ function toggleCooked(id,force){
    Temporizadores (modo cocina)
    ========================================================= */
 const TIMER_KEY='recetario_v1_timers';
-let timers=(()=>{try{const t=JSON.parse(localStorage.getItem(TIMER_KEY)||'[]');return Array.isArray(t)?t.filter(x=>x&&typeof x.end==='number'&&x.end>Date.now()-3600e3):[]}catch(e){return []}})();
+let timers=(()=>{try{const t=JSON.parse(localStorage.getItem(TIMER_KEY)||'[]');return Array.isArray(t)?t.filter(x=>x&&typeof x.end==='number'&&x.end>Date.now()-3600e3).map(x=>({id:sid(x.id)||uid(),sec:Number.isFinite(+x.sec)?+x.sec:0,step:Number.isInteger(x.step)&&x.step>=0?x.step:null,rid:x.rid?sid(x.rid):null,title:str(x.title,200),end:x.end,done:!!x.done})):[]}catch(e){return []}})();
 const saveTimers=()=>{try{localStorage.setItem(TIMER_KEY,JSON.stringify(timers))}catch(e){}};
 // «25 minutos», «1 hora», «20-25 min», «media hora», «un minuto»
 function stepTimes(text){
@@ -3227,14 +3287,14 @@ function startTimer(sec,step){
 function renderTimers(){
   const box=$('#timers');if(!box)return;
   box.hidden=!timers.length;
-  box.innerHTML=timers.map(t=>`<div class="timer ${t.done?'done':''}" data-tid="${t.id}"><button class="t-body" data-act="timer-open" data-id="${t.id}" title="${esc(t.title)}">${ic('timer')}<span class="t-l">${t.step!=null?`Paso ${t.step+1}`:''}</span><b>${t.done?'¡Listo!':clockText(Math.max(0,Math.ceil((t.end-Date.now())/1000)))}</b></button><button class="t-x" data-act="timer-x" data-id="${t.id}" aria-label="${t.done?'Parar':'Cancelar temporizador'}">${ic('x')}</button></div>`).join('');
+  box.innerHTML=timers.map(t=>`<div class="timer ${t.done?'done':''}" data-tid="${esc(t.id)}"><button class="t-body" data-act="timer-open" data-id="${esc(t.id)}" title="${esc(t.title)}">${ic('timer')}<span class="t-l">${t.step!=null?`Paso ${t.step+1}`:''}</span><b>${t.done?'¡Listo!':clockText(Math.max(0,Math.ceil((t.end-Date.now())/1000)))}</b></button><button class="t-x" data-act="timer-x" data-id="${esc(t.id)}" aria-label="${t.done?'Parar':'Cancelar temporizador'}">${ic('x')}</button></div>`).join('');
 }
 function tickTimers(){
   if(!timers.length)return;
   const now=Date.now();let ring=false;
   for(const t of timers){
     if(!t.done&&t.end<=now){t.done=true;ring=true;continue}
-    if(!t.done){const b=$(`[data-tid="${t.id}"] b`);if(b)b.textContent=clockText(Math.max(0,Math.ceil((t.end-now)/1000)))}
+    if(!t.done){const b=$(`[data-tid="${esc(t.id)}"] b`);if(b)b.textContent=clockText(Math.max(0,Math.ceil((t.end-now)/1000)))}
   }
   if(ring){saveTimers();renderTimers();alarm()}
 }
@@ -3527,6 +3587,7 @@ async function boot(){
     console.error(e);dbError=true;state=normalizeState(null);
     toast('No se puede acceder al almacenamiento: los cambios no se guardarán',{icon:'alert'});
   }
+  try{await initSyncCfg()}catch(e){console.error(e)}
   if(ui.view==='edit'||!['recipes','recipe','categories','tags','ingredients','settings','help','shopping','aisles','cook','plan'].includes(ui.view))ui.view='recipes';
   if((ui.view==='recipe'||ui.view==='cook')&&!recipeById(ui.recipeId))ui.view='recipes';
   if(ui.view!=='recipe'&&ui.view!=='cook')ui.recipeId=null;
@@ -3551,7 +3612,7 @@ window.__recetario={
   get state(){return state},normalizeState,convertUnit,toGrams,parseQty,fmtQty,mergeStates,undo,
   parseRecipeText,extractPrograms,parseIngLine,fmtProgram,stepWarnings,stepIngredients,ingCandidates,fold,buildShoppingList,shoppingText,computeMacros,parseOff,
   foodGroups,recipeGroups,autoGroups,rankFor,adviceFor,slotContext,weekCounts,parseMenu,importMenu,stepTimes,get timers(){return timers},tickTimers,
-  syncMerge,canon,encryptState,decryptEnv,syncNow,storePhoto,gcPhotos,usedPhotos,cookTiles,idbKeys,get syncCfg(){return syncCfg},setSyncCfg(c){syncCfg=c;keyCache.id='';saveSyncCfg()},get syncRt(){return syncRt},
+  syncMerge,canon,encryptState,decryptEnv,syncNow,storePhoto,gcPhotos,usedPhotos,cookTiles,idbKeys,get syncCfg(){return syncCfg&&{...syncCfg,token:'(oculto)',pass:'(oculto)'}},initSyncCfg,setSyncCfg(c){syncCfg=c;keyCache.id='';saveSyncCfg()},get syncRt(){return syncRt},
   async setState(j){state=normalizeState(typeof j==='string'?JSON.parse(j):j);undoStack.length=0;await writeNow();renderApp(true)}
 };
 boot();
