@@ -1,0 +1,34 @@
+# Pruebas de seguridad y de funcionamiento del Recetario.
+# Se ejecutan solas en cada cambio y también a mano: pestaña «Actions» → «Pruebas de seguridad» → «Run workflow».
+name: Pruebas de seguridad
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # historial completo, para buscar secretos en commits antiguos
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Playwright y Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Huellas de la CSP al día
+        run: python herramientas/actualizar-csp.py --check
+      - name: Prueba de seguridad
+        run: python pruebas/seguridad.py
+      - name: Prueba de funcionamiento (sincronización, fotos, Open Food Facts y sin conexión)
+        run: python pruebas/funciones-con-csp.py

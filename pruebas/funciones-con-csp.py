@@ -9,6 +9,7 @@ Con un GitHub simulado (sin Internet):
   - Un segundo dispositivo con el mismo token y contraseña recibe las recetas y la foto.
   - Fotos: se guardan y se ven (miniaturas blob:) sin violar la CSP.
   - Open Food Facts simulado: la búsqueda funciona con la CSP.
+  - Sin conexión: con el service worker, la app abre y muestra las recetas.
 """
 import base64, functools, http.server, json, os, pathlib, re, socket, sys, threading, time
 
@@ -23,9 +24,13 @@ def check(c, t):
 s = socket.socket(); s.bind(('127.0.0.1', 0)); PORT = s.getsockname()[1]; s.close()
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Q, directory=str(RAIZ)))
+# Como en GitHub Pages: la app en /recetario/ y otra app del dominio en /otra-app/
+import tempfile
+WEB = pathlib.Path(tempfile.mkdtemp()); (WEB / 'recetario').symlink_to(RAIZ)
+(WEB / 'otra-app').mkdir(); (WEB / 'otra-app' / 'index.html').write_text('<!doctype html><p>otra app</p>')
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Q, directory=str(WEB)))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-URL = f'http://127.0.0.1:{PORT}/index.html'
+URL = f'http://127.0.0.1:{PORT}/recetario/index.html'
 TOKEN, PASS = 'github_pat_SIMULADO_0000000000000000', 'contraseña-larga-1'
 
 # ---------- GitHub simulado ----------
@@ -136,6 +141,18 @@ with sync_playwright() as pw:
     check(pg.evaluate('window.__recetario.syncCfg') is None, 'Tras desactivar, la sincronización sigue activa')
     quedan = pg.evaluate("""new Promise(r=>{const q=indexedDB.open('recetario_v1_secretos');q.onsuccess=()=>{const g=q.result.transaction('kv').objectStore('kv').get('sync');g.onsuccess=()=>r(!!g.result)}})""")
     check(not quedan, 'Tras desactivar, el token cifrado sigue guardado')
+
+    print('Sin conexión')
+    ctx3 = br.new_context(viewport={'width': 361, 'height': 780}, is_mobile=True, has_touch=True)
+    ctx3.add_init_script(INIT)
+    pg3 = ctx3.new_page(); pg3.goto(URL); pg3.wait_for_function('() => window.__recetario && window.__recetario.state')
+    pg3.evaluate("window.__recetario.setState({recipes:[{id:'r9',title:'Tortilla sin red',servings:2,steps:['Batir']}]})")
+    pg3.evaluate('() => navigator.serviceWorker.ready.then(() => true)')
+    pg3.reload(); pg3.wait_for_function('() => navigator.serviceWorker.controller', timeout=15000); pg3.wait_for_timeout(800)
+    ctx3.set_offline(True)
+    pg3.reload(); pg3.wait_for_function('() => window.__recetario && window.__recetario.state', timeout=15000); pg3.wait_for_timeout(500)
+    check('Tortilla sin red' in pg3.inner_text('#main'), 'Sin conexión la app no abre o no muestra las recetas')
+    check(not pg3.evaluate('window.__csp'), f'Violaciones de la CSP sin conexión: {pg3.evaluate("window.__csp")}')
     br.close()
 srv.shutdown()
 print(f'\n{ok} comprobaciones correctas, {len(fallos)} fallos')

@@ -68,11 +68,20 @@ No abras `index.html` desde el disco (`file://`): no se instala ni funciona el s
 
 ## Seguridad
 
-Todas las apps de `carlosmera10.github.io` comparten origen (y `localStorage`), así que un fallo en una afecta a las demás. Reglas de esta app:
+Todas las apps de `carlosmera10.github.io` comparten origen (localStorage, IndexedDB y caché), así que un fallo en una afecta a las demás. Reglas de esta app:
 
-- **Todo texto que venga de fuera** (lo que escribe el usuario, copias importadas, menú del cole, Open Food Facts, sincronización) se muestra con `esc()`. Los identificadores se sanean en `normalizeState` (`sid`: solo letras, números y `_ . : -`) y además se escapan en los atributos.
+- **Todo texto que venga de fuera** (lo que escribe el usuario, copias importadas, texto pegado, menú del cole, Open Food Facts, sincronización) se muestra con `esc()`. Los identificadores se sanean en `normalizeState` (`sid`: solo letras, números y `_ . : -`) y además se escapan en los atributos.
 - **Enlaces:** `safeUrl` solo deja `http`, `https` o `mailto`; si no, se muestra como texto.
 - **Fotos importadas:** solo JPEG, PNG, WebP o GIF en base64 (nunca SVG).
 - **CSP** en una etiqueta `<meta>`: solo los dos scripts de `index.html` (por su huella SHA-256) y conexiones solo a `api.github.com`, `gist.githubusercontent.com` y `es.openfoodfacts.org`. **Si cambias cualquier script, ejecuta `python3 herramientas/actualizar-csp.py`**; si no, el navegador lo bloqueará y la app no arrancará.
-- **localStorage:** solo claves `recetario_v1_…`; nunca lee claves de otras apps.
-- **Pruebas:** `python3 pruebas/seguridad.py` (inyección en todas las pantallas, importación maliciosa, enlaces, claves de otras apps, conexiones, CSP, secretos en el repositorio y su historial) y `python3 pruebas/funciones-con-csp.py` (sincronización con GitHub simulado, fotos y Open Food Facts con la CSP activa). Necesitan `pip install playwright` y Chromium.
+- **Marcos:** GitHub Pages no deja enviar `frame-ancestors` y en `<meta>` no funciona; por eso, si la app se abre dentro de un `<iframe>`, no lee nada guardado y solo muestra un enlace para abrirla aparte.
+- **Token y contraseña de sincronización:** cifrados en IndexedDB (`recetario_v1_secretos`) con una clave AES no extraíble; nunca en `localStorage`. El token debe ser *fine-grained*, solo con «Gists: Read and write» y con caducidad.
+- **Almacenamiento:** solo `localStorage` con claves `recetario_v1_…`, IndexedDB `recetario_v1` y `recetario_v1_secretos` y caché `recetario-vN`. Nunca lee ni lista lo de otras apps.
+- **Service worker:** solo guarda archivos propios (mismo origen, dentro de `/recetario/`, respuestas `basic`) en su caché `recetario-vN` y solo borra cachés `recetario-…` antiguas. Sube el número de `CACHE` en `sw.js` cada vez que lo cambies.
+- **Sin librerías, tipografías ni CDN de terceros.** No hay exportación a CSV o Excel.
+
+### Pruebas automáticas
+
+- `python3 pruebas/seguridad.py`: inyección en todas las pantallas (PC y móvil), importación maliciosa, enlaces, CSP, secretos en el repositorio y su historial, conexiones, marcos y service worker. Deja un token de Habitica falso (`habitos_v1_hab`) y una contraseña de Vacaciones falsa (en `localStorage` y en IndexedDB) y comprueba que la app no los lee ni los envía.
+- `python3 pruebas/funciones-con-csp.py`: sincronización entre dos dispositivos con un GitHub simulado, fotos, Open Food Facts y uso sin conexión, con la CSP activa.
+- Necesitan `pip install playwright` y Chromium. **GitHub las ejecuta solas en cada cambio** (`.github/workflows/seguridad.yml`); para lanzarlas a mano: pestaña **Actions → Pruebas de seguridad → Run workflow**.

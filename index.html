@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- Política de seguridad: solo los scripts de este archivo (huellas SHA-256) y solo GitHub (sincronización) y Open Food Facts.
      Si cambias el código de un script, ejecuta: python3 herramientas/actualizar-csp.py -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IGB/QWvQuV6wrHqxeukRYsNN6bZyh3dI8hXH+GLvrsk=' 'sha256-YBsZVCrHpv2UajY+q/vG8C7RCwduWjthNdbEZy1ayIU='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://es.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IGB/QWvQuV6wrHqxeukRYsNN6bZyh3dI8hXH+GLvrsk=' 'sha256-Q9h4Co/TzXIPxHT51Fjao87vIHuBIRwtSxaj2gs0Azg='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://es.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Recetario</title>
@@ -627,7 +627,9 @@ html.cooking #timers{bottom:calc(94px + env(safe-area-inset-bottom))}
 /* =========================================================
    Constantes
    ========================================================= */
-const APP_VERSION='1.9.1';
+const APP_VERSION='1.9.2';
+// ¿Abierta dentro de un marco (iframe)? Entonces no se lee nada guardado (ver el final del archivo)
+const FRAMED=(()=>{try{return window.top!==window.self}catch(e){return true}})();
 const DB_NAME='recetario_v1', UI_KEY='recetario_v1_ui', CHANNEL_NAME='recetario';
 const UNITS=['g','kg','ml','l','cda','cdta','ud'];
 const UNIT_INFO={g:{fam:'peso',f:1},kg:{fam:'peso',f:1000},ml:{fam:'volumen',f:1},l:{fam:'volumen',f:1000},cda:{fam:'volumen',f:15},cdta:{fam:'volumen',f:5},ud:{fam:'unidades',f:1}};
@@ -3251,7 +3253,7 @@ function toggleCooked(id,force){
    Temporizadores (modo cocina)
    ========================================================= */
 const TIMER_KEY='recetario_v1_timers';
-let timers=(()=>{try{const t=JSON.parse(localStorage.getItem(TIMER_KEY)||'[]');return Array.isArray(t)?t.filter(x=>x&&typeof x.end==='number'&&x.end>Date.now()-3600e3).map(x=>({id:sid(x.id)||uid(),sec:Number.isFinite(+x.sec)?+x.sec:0,step:Number.isInteger(x.step)&&x.step>=0?x.step:null,rid:x.rid?sid(x.rid):null,title:str(x.title,200),end:x.end,done:!!x.done})):[]}catch(e){return []}})();
+let timers=(()=>{if(FRAMED)return [];try{const t=JSON.parse(localStorage.getItem(TIMER_KEY)||'[]');return Array.isArray(t)?t.filter(x=>x&&typeof x.end==='number'&&x.end>Date.now()-3600e3).map(x=>({id:sid(x.id)||uid(),sec:Number.isFinite(+x.sec)?+x.sec:0,step:Number.isInteger(x.step)&&x.step>=0?x.step:null,rid:x.rid?sid(x.rid):null,title:str(x.title,200),end:x.end,done:!!x.done})):[]}catch(e){return []}})();
 const saveTimers=()=>{try{localStorage.setItem(TIMER_KEY,JSON.stringify(timers))}catch(e){}};
 // «25 minutos», «1 hora», «20-25 min», «media hora», «un minuto»
 function stepTimes(text){
@@ -3607,6 +3609,13 @@ async function boot(){
   window.addEventListener('online',()=>syncNow({quiet:true}));
 }
 
+// Protección contra marcos: si otra web (o otra página del dominio) abre el Recetario dentro de un <iframe>
+// para engañar con clics o manejarlo por dentro, la app no carga datos ni el token y solo ofrece abrirla aparte.
+// (La cabecera frame-ancestors no se puede poner en GitHub Pages ni en <meta>.)
+if(FRAMED){
+  document.documentElement.classList.add('framed');
+  document.body.innerHTML=`<main style="max-width:420px;margin:15vh auto;padding:24px;font:16px system-ui;text-align:center"><h1 style="font-size:22px">Recetario</h1><p>Por seguridad, el Recetario no funciona dentro de otra página.</p><p><a href="${esc(location.href)}" target="_blank" rel="noopener noreferrer">Abrir el Recetario</a></p></main>`;
+}else{
 // Ganchos de prueba
 window.__recetario={
   get state(){return state},normalizeState,convertUnit,toGrams,parseQty,fmtQty,mergeStates,undo,
@@ -3616,6 +3625,7 @@ window.__recetario={
   async setState(j){state=normalizeState(typeof j==='string'?JSON.parse(j):j);undoStack.length=0;await writeNow();renderApp(true)}
 };
 boot();
+}
 </script>
 </body>
 </html>
